@@ -1,23 +1,27 @@
+﻿using Sovereign10.Data;
 using Sovereign10.Shared.Services;
 using Sovereign10.Web.Components;
 using Sovereign10.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-// Add device-specific services used by the Sovereign10.Shared project
+
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
+
+var mongoSettings = builder.Configuration.GetSection("MongoDb").Get<MongoDbSettings>()
+                    ?? new MongoDbSettings();
+builder.Services.AddSingleton(mongoSettings);
+builder.Services.AddSingleton<MongoDbContext>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
@@ -29,5 +33,15 @@ app.UseAntiforgery();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddAdditionalAssemblies(typeof(Sovereign10.Shared._Imports).Assembly);
+
+app.MapGet("/api/health/db", async (MongoDbContext db, IWebHostEnvironment env) =>
+{
+    var (ok, error) = await db.PingAsync();
+    if (ok) return Results.Ok("MongoDB connected ✅");
+
+    
+    var detail = env.IsDevelopment() ? error : "See server logs.";
+    return Results.Problem($"MongoDB connection failed ❌ {detail}");
+});
 
 app.Run();
