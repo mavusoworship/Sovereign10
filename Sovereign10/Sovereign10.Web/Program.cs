@@ -2,6 +2,8 @@
 using Sovereign10.Shared.Services;
 using Sovereign10.Web.Components;
 using Sovereign10.Web.Services;
+using Sovereign10.Data.Countries;
+using Sovereign10.Domain.Countries;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,9 +17,17 @@ builder.Services.AddSingleton<IFormFactor, FormFactor>();
 var mongoSettings = builder.Configuration.GetSection("MongoDb").Get<MongoDbSettings>()
                     ?? new MongoDbSettings();
 builder.Services.AddSingleton(mongoSettings);
+
 builder.Services.AddSingleton<MongoDbContext>();
 
+builder.Services.AddSingleton<ICountryRepository, CountryRepository>();
+
+builder.Services.AddSingleton<CountrySeeder>();
+
 var app = builder.Build();
+
+var seeded = await app.Services.GetRequiredService<CountrySeeder>().SeedAsync();
+app.Logger.LogInformation("Seeded {Count} countries into MongoDB.", seeded);
 
 if (!app.Environment.IsDevelopment())
 {
@@ -43,5 +53,8 @@ app.MapGet("/api/health/db", async (MongoDbContext db, IWebHostEnvironment env) 
     var detail = env.IsDevelopment() ? error : "See server logs.";
     return Results.Problem($"MongoDB connection failed ❌ {detail}");
 });
+
+app.MapGet("/api/countries", async (ICountryRepository countries) =>
+    Results.Ok(await countries.GetAllAsync()));
 
 app.Run();
