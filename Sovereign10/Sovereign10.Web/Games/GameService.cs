@@ -1,0 +1,142 @@
+using System.Collections.Concurrent;
+using Sovereign10.Domain.Countries;
+using Sovereign10.Domain.Gameplay;
+using Sovereign10.Domain.Npc;
+
+namespace Sovereign10.Web.Games;
+
+public sealed class GameNotFoundException : Exception
+{
+    public GameNotFoundException() : base("That game does not exist.") { }
+}
+
+public sealed class GameAccessDeniedException : Exception
+{
+    public GameAccessDeniedException() : base("Only the player who started this game can play it.") { }
+}
+
+// One lock per game, so two requests for the same game never run at the same time.
+public sealed class GameLocks
+{
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+
+    public async Task<IDisposable> AcquireAsync(string gameId, CancellationToken ct)
+    {
+        var semaphore = _locks.GetOrAdd(gameId, _ => new SemaphoreSlim(1, 1));
+        await semaphore.WaitAsync(ct);
+        return new Releaser(semaphore);
+    }
+
+    private sealed class Releaser : IDisposable
+    {
+        private readonly SemaphoreSlim _semaphore;
+        public Releaser(SemaphoreSlim semaphore) => _semaphore = semaphore;
+        public void Dispose() => _semaphore.Release();
+    }
+}
+
+public sealed class GameService
+{
+    public const int MaxActiveGamesPerUser = 20;
+    private const int MaxCountryNameLength = 100;
+
+    private readonly IGameRepository _games;
+    private readonly ICountryRepository _countries;
+    private readonly IDiceRoller _dice;
+    private readonly NpcTurnRunner _npcs;
+    private readonly GameLocks _locks;
+
+    public GameService(IGameRepository games, ICountryRepository countries, IDiceRoller dice,
+        NpcTurnRunner npcs, GameLocks locks)
+    {
+        _games = games;
+        _countries = countries;
+        _dice = dice;
+        _npcs = npcs;
+        _locks = locks;
+    }
+
+    public async Task<GameSnapshot> CreateAsync(string userId, string userName, string country, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(country) || country.Length > MaxCountryNameLength)
+            throw new GameRuleException("Choose a country.");
+
+        var active = await _games.ListAsync(
+            new GameQuery(userId, GameStatus.InProgress, Limit: MaxActiveGamesPerUser), ct);
+        if (active.Count >= MaxActiveGamesPerUser)
+            throw new GameRuleException($"You can have up to {MaxActiveGamesPerUser} games in progress. Finish or delete one first.");
+
+        var pool = await _countries.GetAllAsync(ct);
+        var game = GameFactory.CreateNew(userId, userName, country.Trim(), pool, Random.Shared, _dice);
+
+        _npcs.PlayUntilHumanTurn(game);
+        await _games.CreateAsync(game.ToSnapshot(), game.UncommittedEvents, ct);
+        game.MarkEventsCommitted();
+
+        return game.ToSnapshot();
+    }
+
+    public async Task<GameSnapshot?> GetAsync(string gameId, CancellationToken ct = default) =>
+        (await _games.GetAsync(gameId, ct))?.Snapshot;
+
+    public Task<IReadOnlyList<GameEvent>> GetEventsAsync(string gameId, int afterSequence, CancellationToken ct = default) =>
+        _games.GetEventsAsync(gameId, Math.Max(0, afterSequence), 500, ct);
+
+    public Task<IReadOnlyList<GameSummary>> ListAsync(GameQuery query, CancellationToken ct = default) =>
+        _games.ListAsync(query, ct);
+
+    public Task<bool> DeleteAsync(string gameId, string userId, CancellationToken ct = default) =>
+        _games.DeleteAsync(gameId, userId, ct);
+
+    public Task<GameSnapshot> PlaceReinforcementsAsync(string gameId, string userId,
+        IReadOnlyDictionary<string, int> placements, CancellationToken ct = default)
+    {
+        if (placements is null || placements.Count == 0 || placements.Count > GameRules.CountriesPerGame)
+            throw new GameRuleException("Choose where to place your reinforcements.");
+
+        return ExecuteAsync(gameId, userId, (game, me) => game.PlaceReinforcements(me, placements), ct);
+    }
+
+    public Task<GameSnapshot> TransferAsync(string gameId, string userId, string from, string to, int count,
+        CancellationToken ct = default) =>
+        ExecuteAsync(gameId, userId, (game, me) => game.Transfer(me, from, to, count), ct);
+
+    // Starting an attack also makes the opening roll, so one click = one battle round.
+    public Task<GameSnapshot> AttackAsync(string gameId, string userId, string from, string to,
+        CancellationToken ct = default) =>
+        ExecuteAsync(gameId, userId, (game, me) =>
+        {
+            game.StartAttack(me, from, to);
+            game.RollAttack(me);
+        }, ct);
+
+    public Task<GameSnapshot> RollAsync(string gameId, string userId, CancellationToken ct = default) =>
+        ExecuteAsync(gameId, userId, (game, me) => game.RollAttack(me), ct);
+
+    public Task<GameSnapshot> StopAttackAsync(string gameId, string userId, CancellationToken ct = default) =>
+        ExecuteAsync(gameId, userId, (game, me) => game.StopAttack(me), ct);
+
+    public Task<GameSnapshot> EndTurnAsync(string gameId, string userId, CancellationToken ct = default) =>
+        ExecuteAsync(gameId, userId, (game, me) => game.EndTurn(me), ct);
+
+    // Lock → load → check owner → apply the move → let NPCs play → save (with version check).
+    private async Task<GameSnapshot> ExecuteAsync(string gameId, string userId, Action<Game, string> action,
+        CancellationToken ct)
+    {
+        using (await _locks.AcquireAsync(gameId, ct))
+        {
+            var stored = await _games.GetAsync(gameId, ct) ?? throw new GameNotFoundException();
+            if (stored.Snapshot.OwnerUserId != userId)
+                throw new GameAccessDeniedException();
+
+            var game = Game.Restore(stored.Snapshot, _dice);
+            action(game, game.HumanPlayer.Id);
+            _npcs.PlayUntilHumanTurn(game);
+
+            await _games.SaveAsync(game.ToSnapshot(), game.UncommittedEvents, stored.Version, ct);
+            game.MarkEventsCommitted();
+
+            return game.ToSnapshot();
+        }
+    }
+}

@@ -1,5 +1,8 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.RateLimiting;
 using Sovereign10.Data;
 using Sovereign10.Data.Countries;
 using Sovereign10.Data.Games;
@@ -8,9 +11,11 @@ using Sovereign10.Domain.Countries;
 using Sovereign10.Domain.Gameplay;
 using Sovereign10.Domain.Npc;
 using Sovereign10.Domain.Users;
+using Sovereign10.Shared.Contracts;
 using Sovereign10.Shared.Services;
 using Sovereign10.Web.Auth;
 using Sovereign10.Web.Components;
+using Sovereign10.Web.Games;
 using Sovereign10.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +26,10 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
+
+// API responses show enums as words ("InProgress") rather than numbers
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // MongoDB
 var mongoSettings = builder.Configuration.GetSection("MongoDb").Get<MongoDbSettings>()
@@ -38,9 +47,15 @@ builder.Services.AddSingleton<IUserRepository>(sp => sp.GetRequiredService<UserR
 builder.Services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddSingleton<AccountService>();
 
-// Games
+// Games: storage, dice, NPC brain and the service that ties them together
 builder.Services.AddSingleton<GameRepository>();
 builder.Services.AddSingleton<IGameRepository>(sp => sp.GetRequiredService<GameRepository>());
+builder.Services.AddSingleton<IDiceRoller, SecureDiceRoller>();
+builder.Services.AddSingleton<INpcStrategy>(_ => new CommanderStrategy());
+builder.Services.AddSingleton<NpcTurnRunner>();
+builder.Services.AddSingleton<GameLocks>();
+builder.Services.AddSingleton<GameService>();
+builder.Services.AddScoped<IGameClient, ServerGameClient>();
 
 // Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -54,9 +69,43 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
         options.LoginPath = "/login";
         options.AccessDeniedPath = "/login";
+
+        // API callers get a proper 401/403 instead of being redirected to the login page
+        options.Events.OnRedirectToLogin = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            else
+                context.Response.Redirect(context.RedirectUri);
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            else
+                context.Response.Redirect(context.RedirectUri);
+            return Task.CompletedTask;
+        };
     });
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
+
+// Rate limiting: protects against password guessing and request flooding
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+
+    options.AddPolicy("game-actions", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+});
 
 var app = builder.Build();
 
@@ -68,7 +117,7 @@ app.Logger.LogInformation("Seeded {Count} countries into MongoDB.", seeded);
 await app.Services.GetRequiredService<UserRepository>().EnsureIndexesAsync();
 await app.Services.GetRequiredService<GameRepository>().EnsureIndexesAsync();
 
-// ---------- Request pipeline ----------
+// ---------- Request pipeline (order matters) ----------
 
 if (!app.Environment.IsDevelopment())
 {
@@ -81,6 +130,7 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseAntiforgery();
 
 app.MapRazorComponents<App>()
@@ -90,6 +140,7 @@ app.MapRazorComponents<App>()
 // ---------- Endpoints ----------
 
 app.MapAccountEndpoints();
+app.MapGameEndpoints();
 
 app.MapGet("/api/health/db", async (MongoDbContext db, IWebHostEnvironment env) =>
 {
@@ -105,50 +156,5 @@ app.MapGet("/api/countries", async (ICountryRepository countries,
     string? search, int? minSoldiers, int? maxSoldiers, CountrySort? sort) =>
     Results.Ok(await countries.SearchAsync(
         new CountryQuery(search, minSoldiers, maxSoldiers, sort ?? CountrySort.Name))));
-
-// TEMPORARY test links for Phase 6B, only on your own computer. Replaced in Phase 6C.
-if (app.Environment.IsDevelopment())
-{
-    app.MapGet("/dev/new-game", async (string country, ClaimsPrincipal user,
-        ICountryRepository countries, IGameRepository games) =>
-    {
-        try
-        {
-            var pool = await countries.GetAllAsync();
-            var game = GameFactory.CreateNew(
-                user.FindFirstValue(ClaimTypes.NameIdentifier)!,
-                user.Identity!.Name!,
-                country, pool, Random.Shared, new SecureDiceRoller());
-
-            new NpcTurnRunner(new CommanderStrategy()).PlayUntilHumanTurn(game);
-            await games.CreateAsync(game.ToSnapshot(), game.UncommittedEvents);
-
-            return Results.Redirect($"/dev/games/{game.Id}");
-        }
-        catch (GameRuleException ex)
-        {
-            return Results.BadRequest(ex.Message);
-        }
-    }).RequireAuthorization();
-
-    app.MapGet("/dev/games/{id}", async (string id, IGameRepository games) =>
-    {
-        var stored = await games.GetAsync(id);
-        if (stored is null) return Results.NotFound();
-
-        var names = stored.Snapshot.Players.ToDictionary(p => p.Id, p => p.Name);
-        var events = await games.GetEventsAsync(id);
-
-        return Results.Ok(new
-        {
-            stored.Version,
-            stored.Snapshot.Round,
-            stored.Snapshot.Status,
-            CurrentPlayer = names[stored.Snapshot.TurnOrder[stored.Snapshot.TurnIndex]],
-            Board = stored.Snapshot.Territories.Select(t => $"{t.Name}: {names[t.OwnerId]} ({t.Soldiers})"),
-            Feed = events.Select(e => GameEventDescriber.Describe(e, playerId => names[playerId]))
-        });
-    });
-}
 
 app.Run();
