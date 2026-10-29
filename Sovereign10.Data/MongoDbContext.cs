@@ -1,10 +1,11 @@
-﻿using MongoDB.Bson;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace Sovereign10.Data;
 
 public class MongoDbContext
 {
+    public IMongoClient Client { get; }
     public IMongoDatabase Database { get; }
 
     public MongoDbContext(MongoDbSettings settings)
@@ -13,11 +14,10 @@ public class MongoDbContext
             throw new InvalidOperationException(
                 "MongoDb:ConnectionString is missing. Add it to User Secrets.");
 
-        var client = new MongoClient(settings.ConnectionString);
-        Database = client.GetDatabase(settings.DatabaseName);
+        Client = new MongoClient(settings.ConnectionString);
+        Database = Client.GetDatabase(settings.DatabaseName);
     }
 
-    /// <summary>Sends a "ping" to the database. Returns whether it worked, and the error if not.</summary>
     public async Task<(bool Ok, string? Error)> PingAsync()
     {
         try

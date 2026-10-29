@@ -9,7 +9,9 @@ public sealed class Game
     private readonly Dictionary<string, Territory> _territoriesByName;
     private readonly List<string> _turnOrder;
     private readonly List<GameEvent> _events = new();
+    private readonly List<GameEvent> _uncommittedEvents = new();
     private readonly IDiceRoller _dice;
+    private int _lastSequence;
 
     public string Id { get; }
     public string OwnerUserId { get; }
@@ -19,6 +21,7 @@ public sealed class Game
     public int TurnIndex { get; private set; }
     public TurnPhase Phase { get; private set; }
     public int PendingReinforcements { get; private set; }
+    public int TransfersThisTurn { get; private set; }
     public ActiveAttack? ActiveAttack { get; private set; }
     public GameStatus Status { get; private set; }
     public string? WinnerId { get; private set; }
@@ -26,7 +29,14 @@ public sealed class Game
     public IReadOnlyList<Player> Players => _players;
     public IReadOnlyList<Territory> Territories => _territories;
     public IReadOnlyList<string> TurnOrder => _turnOrder;
+
+    // Events recorded by this instance (since it was created or restored).
     public IReadOnlyList<GameEvent> Events => _events;
+
+    // Events not yet saved to the database.
+    public IReadOnlyList<GameEvent> UncommittedEvents => _uncommittedEvents;
+
+    public int LastSequence => _lastSequence;
 
     public Player CurrentPlayer => GetPlayer(_turnOrder[TurnIndex]);
     public Player HumanPlayer => _players.Single(p => p.IsHuman);
@@ -59,9 +69,76 @@ public sealed class Game
         TurnIndex = 0;
         Status = GameStatus.InProgress;
 
-        Record(new GameStarted(_turnOrder.ToList()));
+        Record(new GameStarted(
+            _players.Select(SnapshotOf).ToList(),
+            _territories.Select(SnapshotOf).ToList(),
+            _turnOrder.ToList()));
         BeginTurn();
     }
+
+    private Game(GameSnapshot snapshot, IDiceRoller dice)
+    {
+        _players = snapshot.Players
+            .Select(p => new Player(p.Id, p.Name, p.Kind, p.IsEliminated))
+            .ToList();
+        _territories = snapshot.Territories
+            .Select(t => new Territory(t.Name, t.SoldierValue, t.OwnerId, t.Soldiers))
+            .ToList();
+        _turnOrder = snapshot.TurnOrder.ToList();
+        _dice = dice ?? throw new ArgumentNullException(nameof(dice));
+
+        ValidateSetup();
+        _territoriesByName = _territories.ToDictionary(t => t.Name);
+
+        Id = snapshot.Id;
+        OwnerUserId = snapshot.OwnerUserId;
+        CreatedAtUtc = snapshot.CreatedAtUtc;
+        Round = snapshot.Round;
+        TurnIndex = snapshot.TurnIndex;
+        Phase = snapshot.Phase;
+        PendingReinforcements = snapshot.PendingReinforcements;
+        TransfersThisTurn = snapshot.TransfersThisTurn;
+        Status = snapshot.Status;
+        WinnerId = snapshot.WinnerId;
+        _lastSequence = snapshot.LastSequence;
+
+        if (snapshot.ActiveAttack is { } attack)
+        {
+            ActiveAttack = new ActiveAttack(attack.FromCountry, attack.ToCountry, attack.DefenderId, attack.RollCount);
+        }
+
+        if (TurnIndex < 0 || TurnIndex >= _turnOrder.Count)
+            throw new ArgumentException("Saved turn index is out of range.");
+        if ((Phase == TurnPhase.Attacking) != (ActiveAttack is not null))
+            throw new ArgumentException("Saved attack state does not match the turn phase.");
+    }
+
+    public static Game Restore(GameSnapshot snapshot, IDiceRoller dice)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return new Game(snapshot, dice);
+    }
+
+    public GameSnapshot ToSnapshot() => new(
+        Id,
+        OwnerUserId,
+        CreatedAtUtc,
+        _players.Select(SnapshotOf).ToList(),
+        _territories.Select(SnapshotOf).ToList(),
+        _turnOrder.ToList(),
+        Round,
+        TurnIndex,
+        Phase,
+        PendingReinforcements,
+        TransfersThisTurn,
+        ActiveAttack is null
+            ? null
+            : new ActiveAttackSnapshot(ActiveAttack.FromCountry, ActiveAttack.ToCountry, ActiveAttack.DefenderId, ActiveAttack.RollCount),
+        Status,
+        WinnerId,
+        _lastSequence);
+
+    public void MarkEventsCommitted() => _uncommittedEvents.Clear();
 
     // ---------- Queries ----------
 
@@ -148,6 +225,7 @@ public sealed class Game
 
         source.Remove(count);
         target.Add(count);
+        TransfersThisTurn++;
         Record(new SoldiersTransferred(player.Id, source.Name, target.Name, count));
     }
 
@@ -326,6 +404,7 @@ public sealed class Game
     {
         var player = CurrentPlayer;
         ActiveAttack = null;
+        TransfersThisTurn = 0;
         PendingReinforcements = Round >= 2
             ? GameRules.Reinforcements(CountTerritories(player.Id))
             : 0;
@@ -376,13 +455,21 @@ public sealed class Game
         return rolls;
     }
 
-    private void Record(GameEvent gameEvent) =>
-        _events.Add(gameEvent with
+    private void Record(GameEvent gameEvent)
+    {
+        var stamped = gameEvent with
         {
-            Sequence = _events.Count + 1,
+            Sequence = ++_lastSequence,
             Round = Round,
             OccurredAtUtc = DateTime.UtcNow
-        });
+        };
+        _events.Add(stamped);
+        _uncommittedEvents.Add(stamped);
+    }
+
+    private static PlayerSnapshot SnapshotOf(Player p) => new(p.Id, p.Name, p.Kind, p.IsEliminated);
+
+    private static TerritorySnapshot SnapshotOf(Territory t) => new(t.Name, t.SoldierValue, t.OwnerId, t.Soldiers);
 
     private void ValidateSetup()
     {

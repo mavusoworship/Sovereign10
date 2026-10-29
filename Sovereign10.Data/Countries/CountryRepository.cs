@@ -1,9 +1,10 @@
-﻿using MongoDB.Driver;
+using System.Text.RegularExpressions;
+using MongoDB.Bson;
+using MongoDB.Driver;
 using Sovereign10.Domain.Countries;
 
 namespace Sovereign10.Data.Countries;
 
-/// <summary>MongoDB implementation of ICountryRepository.</summary>
 public sealed class CountryRepository : ICountryRepository
 {
     public const string CollectionName = "countries";
@@ -14,13 +15,38 @@ public sealed class CountryRepository : ICountryRepository
         _collection = context.Database.GetCollection<CountryDocument>(CollectionName);
     }
 
-    public async Task<IReadOnlyList<Country>> GetAllAsync(CancellationToken ct = default)
-    {
-        var documents = await _collection
-            .Find(FilterDefinition<CountryDocument>.Empty)
-            .SortBy(d => d.Name)
-            .ToListAsync(ct);
+    public Task<IReadOnlyList<Country>> GetAllAsync(CancellationToken ct = default) =>
+        SearchAsync(new CountryQuery(), ct);
 
+    public async Task<IReadOnlyList<Country>> SearchAsync(CountryQuery query, CancellationToken ct = default)
+    {
+        var filter = Builders<CountryDocument>.Filter;
+        var conditions = new List<FilterDefinition<CountryDocument>>();
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            // Escape the user's text so it is matched literally, never run as a pattern.
+            var pattern = Regex.Escape(query.Search.Trim());
+            conditions.Add(filter.Regex(d => d.Name, new BsonRegularExpression(pattern, "i")));
+        }
+
+        if (query.MinSoldiers is { } min)
+            conditions.Add(filter.Gte(d => d.Soldiers, Math.Clamp(min, 1, SoldierTable.MaxSoldiers)));
+
+        if (query.MaxSoldiers is { } max)
+            conditions.Add(filter.Lte(d => d.Soldiers, Math.Clamp(max, 1, SoldierTable.MaxSoldiers)));
+
+        var combined = conditions.Count == 0 ? filter.Empty : filter.And(conditions);
+
+        var sort = Builders<CountryDocument>.Sort;
+        var order = query.Sort switch
+        {
+            CountrySort.Population => sort.Descending(d => d.Population),
+            CountrySort.Soldiers => sort.Descending(d => d.Soldiers).Ascending(d => d.Name),
+            _ => sort.Ascending(d => d.Name)
+        };
+
+        var documents = await _collection.Find(combined).Sort(order).ToListAsync(ct);
         return documents.Select(ToDomain).ToList();
     }
 
@@ -30,10 +56,9 @@ public sealed class CountryRepository : ICountryRepository
         return document is null ? null : ToDomain(document);
     }
 
-    public Task<long> CountAsync(CancellationToken ct = default)
-        => _collection.CountDocumentsAsync(FilterDefinition<CountryDocument>.Empty, cancellationToken: ct);
+    public Task<long> CountAsync(CancellationToken ct = default) =>
+        _collection.CountDocumentsAsync(FilterDefinition<CountryDocument>.Empty, cancellationToken: ct);
 
-    /// <summary>Insert new countries or update existing ones, in one round trip.</summary>
     public async Task UpsertManyAsync(IEnumerable<Country> countries, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
@@ -53,7 +78,6 @@ public sealed class CountryRepository : ICountryRepository
         if (writes.Count > 0)
             await _collection.BulkWriteAsync(writes, cancellationToken: ct);
     }
-
 
     private static Country ToDomain(CountryDocument d) => new(d.Name, d.Population);
 }

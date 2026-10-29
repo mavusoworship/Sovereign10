@@ -113,7 +113,7 @@ public sealed class CommanderStrategy : INpcStrategy
 
     private static NpcDecision? PlanTransfer(Game game, Player npc)
     {
-        if (HasTransferredThisTurn(game, npc.Id)) return null;
+        if (game.TransfersThisTurn > 0) return null;
 
         var mine = game.TerritoriesOf(npc.Id);
         if (mine.Count < 2) return null;
@@ -209,21 +209,6 @@ public sealed class CommanderStrategy : INpcStrategy
         if (rivals.Count == 0) return null;
         if (rivals.Count > 1 && rivals[0].Count == rivals[1].Count) return null;
         return rivals[0].Id;
-    }
-
-    private static bool HasTransferredThisTurn(Game game, string npcId)
-    {
-        for (var i = game.Events.Count - 1; i >= 0; i--)
-        {
-            switch (game.Events[i])
-            {
-                case SoldiersTransferred moved when moved.PlayerId == npcId:
-                    return true;
-                case TurnStarted started when started.PlayerId == npcId:
-                    return false;
-            }
-        }
-        return false;
     }
 
     private static string Describe(Game game, Territory territory) =>

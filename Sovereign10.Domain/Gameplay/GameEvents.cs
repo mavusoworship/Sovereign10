@@ -1,7 +1,22 @@
+using System.Text.Json.Serialization;
 using Sovereign10.Domain.Npc;
 
 namespace Sovereign10.Domain.Gameplay;
 
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(GameStarted), "gameStarted")]
+[JsonDerivedType(typeof(TurnStarted), "turnStarted")]
+[JsonDerivedType(typeof(ReinforcementsPlaced), "reinforcementsPlaced")]
+[JsonDerivedType(typeof(SoldiersTransferred), "soldiersTransferred")]
+[JsonDerivedType(typeof(AttackStarted), "attackStarted")]
+[JsonDerivedType(typeof(DiceRolled), "diceRolled")]
+[JsonDerivedType(typeof(CountryConquered), "countryConquered")]
+[JsonDerivedType(typeof(AttackFailed), "attackFailed")]
+[JsonDerivedType(typeof(AttackStopped), "attackStopped")]
+[JsonDerivedType(typeof(PlayerEliminated), "playerEliminated")]
+[JsonDerivedType(typeof(TurnEnded), "turnEnded")]
+[JsonDerivedType(typeof(GameFinished), "gameFinished")]
+[JsonDerivedType(typeof(NpcDecisionMade), "npcDecision")]
 public abstract record GameEvent
 {
     public int Sequence { get; init; }
@@ -9,7 +24,10 @@ public abstract record GameEvent
     public DateTime OccurredAtUtc { get; init; }
 }
 
-public sealed record GameStarted(IReadOnlyList<string> TurnOrder) : GameEvent;
+public sealed record GameStarted(
+    IReadOnlyList<PlayerSnapshot> Players,
+    IReadOnlyList<TerritorySnapshot> Board,
+    IReadOnlyList<string> TurnOrder) : GameEvent;
 
 public sealed record TurnStarted(string PlayerId, int Reinforcements) : GameEvent;
 
