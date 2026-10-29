@@ -1,3 +1,5 @@
+using Sovereign10.Domain.Npc;
+
 namespace Sovereign10.Domain.Gameplay;
 
 public abstract record GameEvent
@@ -30,3 +32,5 @@ public sealed record PlayerEliminated(string PlayerId, string EliminatedById) : 
 public sealed record TurnEnded(string PlayerId, bool Skipped) : GameEvent;
 
 public sealed record GameFinished(GameStatus Status, string? WinnerId) : GameEvent;
+
+public sealed record NpcDecisionMade(string PlayerId, NpcAction Action, string Summary, string Reason) : GameEvent;

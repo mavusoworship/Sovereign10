@@ -1,3 +1,5 @@
+using Sovereign10.Domain.Npc;
+
 namespace Sovereign10.Domain.Gameplay;
 
 public sealed class Game
@@ -243,6 +245,18 @@ public sealed class Game
             throw new GameRuleException("Stop or finish the attack first.");
 
         FinishTurn(player, skipped: Phase == TurnPhase.Main);
+    }
+
+    public void RecordNpcDecision(string playerId, NpcAction action, string summary, string reason)
+    {
+        var player = RequireCurrentPlayer(playerId);
+
+        if (player.IsHuman)
+            throw new GameRuleException("Only NPCs record decisions.");
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Every NPC decision needs a reason.", nameof(reason));
+
+        Record(new NpcDecisionMade(player.Id, action, summary, reason));
     }
 
     // ---------- Internals ----------
