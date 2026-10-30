@@ -1,13 +1,12 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
+using Sovereign10.Domain.Commentary;
 using Sovereign10.Domain.Countries;
 using Sovereign10.Domain.Gameplay;
 using Sovereign10.Shared.Contracts;
 
 namespace Sovereign10.Web.Games;
 
-// The website's IGameClient: works out who is logged in, calls GameService,
-// and turns rule-breaking moves into friendly messages instead of crashes.
 public sealed class ServerGameClient : IGameClient
 {
     private const int FeedSize = 200;
@@ -80,6 +79,15 @@ public sealed class ServerGameClient : IGameClient
         var events = await _service.GetEventsAsync(gameId, after);
         return events.Select(e => GameViews.ToDto(e, names)).ToList();
     }
+
+    public async Task<IReadOnlyList<CommentaryDto>> GetCommentaryAsync(string gameId)
+    {
+        var lines = await _service.GetCommentaryAsync(gameId);
+        return lines.Select(ToDto).ToList();
+    }
+
+    public static CommentaryDto ToDto(CommentaryLine line) =>
+        new(line.AboutSequence, line.Round, line.Text, line.Source == CommentarySource.Ai);
 
     public Task<GameActionResult> PlaceReinforcementsAsync(string gameId, IReadOnlyDictionary<string, int> placements) =>
         RunForCurrentUserAsync(userId => _service.PlaceReinforcementsAsync(gameId, userId, placements));

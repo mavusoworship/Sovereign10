@@ -44,6 +44,12 @@ public static class GameEndpoints
             return Results.Ok(events.Select(e => GameViews.ToDto(e, names)));
         });
 
+        api.MapGet("/{id}/commentary", async (string id, int? limit, GameService games, CancellationToken ct) =>
+        {
+            var lines = await games.GetCommentaryAsync(id, limit ?? 20, ct);
+            return Results.Ok(lines.Select(ServerGameClient.ToDto));
+        });
+
         api.MapPost("/", (CreateGameRequest body, GameService games, ClaimsPrincipal user, CancellationToken ct) =>
             Handle(user, async userId =>
             {

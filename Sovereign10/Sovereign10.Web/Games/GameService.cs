@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using Sovereign10.Domain.Commentary;
 using Sovereign10.Domain.Countries;
 using Sovereign10.Domain.Gameplay;
 using Sovereign10.Domain.Npc;
+using Sovereign10.Web.Commentary;
 using Sovereign10.Web.Live;
 
 namespace Sovereign10.Web.Games;
@@ -47,9 +49,12 @@ public sealed class GameService
     private readonly NpcTurnRunner _npcs;
     private readonly GameLocks _locks;
     private readonly GameNotifier _notifier;
+    private readonly CommentaryQueue _commentaryQueue;
+    private readonly ICommentaryRepository _commentary;
 
     public GameService(IGameRepository games, ICountryRepository countries, IDiceRoller dice,
-        NpcTurnRunner npcs, GameLocks locks, GameNotifier notifier)
+        NpcTurnRunner npcs, GameLocks locks, GameNotifier notifier,
+        CommentaryQueue commentaryQueue, ICommentaryRepository commentary)
     {
         _games = games;
         _countries = countries;
@@ -57,6 +62,8 @@ public sealed class GameService
         _npcs = npcs;
         _locks = locks;
         _notifier = notifier;
+        _commentaryQueue = commentaryQueue;
+        _commentary = commentary;
     }
 
     public async Task<GameSnapshot> CreateAsync(string userId, string userName, string country, CancellationToken ct = default)
@@ -77,6 +84,7 @@ public sealed class GameService
         game.MarkEventsCommitted();
 
         _notifier.Publish(game.Id, game.LastSequence);
+        _commentaryQueue.Enqueue(game.Id, 1, game.LastSequence);
         return game.ToSnapshot();
     }
 
@@ -89,8 +97,15 @@ public sealed class GameService
     public Task<IReadOnlyList<GameSummary>> ListAsync(GameQuery query, CancellationToken ct = default) =>
         _games.ListAsync(query, ct);
 
-    public Task<bool> DeleteAsync(string gameId, string userId, CancellationToken ct = default) =>
-        _games.DeleteAsync(gameId, userId, ct);
+    public async Task<bool> DeleteAsync(string gameId, string userId, CancellationToken ct = default)
+    {
+        var deleted = await _games.DeleteAsync(gameId, userId, ct);
+        if (deleted) await _commentary.DeleteForGameAsync(gameId, ct);
+        return deleted;
+    }
+
+    public Task<IReadOnlyList<CommentaryLine>> GetCommentaryAsync(string gameId, int limit = 20, CancellationToken ct = default) =>
+        _commentary.GetLatestAsync(gameId, limit, ct);
 
     public Task<GameSnapshot> PlaceReinforcementsAsync(string gameId, string userId,
         IReadOnlyDictionary<string, int> placements, CancellationToken ct = default)
@@ -128,6 +143,7 @@ public sealed class GameService
         CancellationToken ct)
     {
         GameSnapshot result;
+        int firstNewSequence;
 
         using (await _locks.AcquireAsync(gameId, ct))
         {
@@ -138,14 +154,15 @@ public sealed class GameService
             var game = Game.Restore(stored.Snapshot, _dice);
             action(game, game.HumanPlayer.Id);
             _npcs.PlayUntilHumanTurn(game);
+            firstNewSequence = game.UncommittedEvents.Count > 0 ? game.UncommittedEvents[0].Sequence : 0;
 
             await _games.SaveAsync(game.ToSnapshot(), game.UncommittedEvents, stored.Version, ct);
             game.MarkEventsCommitted();
             result = game.ToSnapshot();
         }
 
-        // Tell every open screen (owner and spectators) that the game moved on.
         _notifier.Publish(gameId, result.LastSequence);
+        _commentaryQueue.Enqueue(gameId, firstNewSequence, result.LastSequence);
         return result;
     }
 }

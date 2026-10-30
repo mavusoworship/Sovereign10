@@ -632,3 +632,80 @@ a:hover { color: #1E3A8A; }
 .auth-crown { display: block; margin: 0 auto 6px; }
 .auth-crown path { fill: var(--s10-gold); stroke: var(--s10-ink); stroke-width: 2; stroke-linejoin: round; }
 .auth-title { font-size: 30px; text-align: center; margin-bottom: 18px; }
+
+/* ==========================================================
+   Phase 9 · live commentary
+   ========================================================== */
+
+.commentary {
+    position: relative;
+    margin: 18px 0 22px;
+    padding: 16px 20px 18px;
+    border: 4px solid var(--s10-ink);
+    border-radius: var(--s10-radius);
+    background: linear-gradient(135deg, var(--s10-ink) 0%, #2B3A66 100%);
+    box-shadow: 0 7px 0 var(--s10-ink-deep);
+    color: #fff;
+}
+
+.commentary-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.on-air {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--s10-display);
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    color: var(--s10-gold);
+}
+
+.on-air .live-dot { width: 11px; height: 11px; box-shadow: none; }
+
+.ai-badge {
+    margin-left: auto;
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 2px solid var(--s10-gold);
+    color: var(--s10-gold);
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+}
+
+.commentary-line {
+    margin: 0;
+    font-family: var(--s10-display);
+    font-size: clamp(18px, 2.1vw, 24px);
+    line-height: 1.3;
+    animation: s10-commentary-in 1.3s steps(36, end) both;
+}
+
+.commentary-line.idle { color: #AEB8D6; font-size: 18px; animation: none; }
+
+.commentary-earlier {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 10px 0 0;
+    border-top: 2px dashed rgba(255, 255, 255, 0.18);
+    font-size: 14px;
+    color: #C9D2EC;
+}
+
+.commentary-earlier li + li { margin-top: 4px; }
+.commentary-earlier li:nth-child(2) { opacity: 0.75; }
+.commentary-earlier li:nth-child(3) { opacity: 0.5; }
+
+@keyframes s10-commentary-in {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .commentary-line { animation: none !important; clip-path: none; }
+}

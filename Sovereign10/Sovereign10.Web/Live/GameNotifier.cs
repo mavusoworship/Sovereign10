@@ -4,14 +4,11 @@ using Sovereign10.Shared.Contracts;
 
 namespace Sovereign10.Web.Live;
 
-// Tracks who is watching each game and tells them the moment it changes:
-// open website pages directly, and SignalR clients through the hub.
 public sealed class GameNotifier : IGameUpdates
 {
     private readonly IHubContext<GameHub> _hub;
     private readonly ILogger<GameNotifier> _logger;
 
-    // gameId → (watcherId → handler). Hub connections are counted here too, with no handler.
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, Func<GameUpdate, Task>?>> _watchers = new();
 
     public GameNotifier(IHubContext<GameHub> hub, ILogger<GameNotifier> logger)
@@ -45,12 +42,15 @@ public sealed class GameNotifier : IGameUpdates
         }
     }
 
-    // Fire-and-forget: a slow or closed screen must never hold up the game.
-    public void Publish(string gameId, int lastSequence)
-    {
-        var update = new GameUpdate(gameId, lastSequence, ViewerCount(gameId));
+    public void Publish(string gameId, int lastSequence) =>
+        Broadcast(new GameUpdate(gameId, lastSequence, ViewerCount(gameId)));
 
-        if (_watchers.TryGetValue(gameId, out var watchers))
+    public void PublishCommentary(string gameId) =>
+        Broadcast(new GameUpdate(gameId, -1, ViewerCount(gameId), HasCommentary: true));
+
+    private void Broadcast(GameUpdate update)
+    {
+        if (_watchers.TryGetValue(update.GameId, out var watchers))
         {
             foreach (var handler in watchers.Values)
             {
@@ -65,7 +65,7 @@ public sealed class GameNotifier : IGameUpdates
 
         _ = Task.Run(async () =>
         {
-            try { await _hub.Clients.Group(GameHub.GroupName(gameId)).SendAsync("GameUpdated", update); }
+            try { await _hub.Clients.Group(GameHub.GroupName(update.GameId)).SendAsync("GameUpdated", update); }
             catch (Exception ex) { _logger.LogDebug(ex, "Hub broadcast failed."); }
         });
     }

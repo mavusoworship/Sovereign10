@@ -4,9 +4,11 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
 using Sovereign10.Data;
+using Sovereign10.Data.Commentary;
 using Sovereign10.Data.Countries;
 using Sovereign10.Data.Games;
 using Sovereign10.Data.Users;
+using Sovereign10.Domain.Commentary;
 using Sovereign10.Domain.Countries;
 using Sovereign10.Domain.Gameplay;
 using Sovereign10.Domain.Npc;
@@ -14,6 +16,7 @@ using Sovereign10.Domain.Users;
 using Sovereign10.Shared.Contracts;
 using Sovereign10.Shared.Services;
 using Sovereign10.Web.Auth;
+using Sovereign10.Web.Commentary;
 using Sovereign10.Web.Components;
 using Sovereign10.Web.Games;
 using Sovereign10.Web.Live;
@@ -56,13 +59,27 @@ builder.Services.AddSingleton<INpcStrategy>(_ => new CommanderStrategy());
 builder.Services.AddSingleton<NpcTurnRunner>();
 builder.Services.AddSingleton<GameLocks>();
 builder.Services.AddSingleton<GameService>();
-builder.Services.AddScoped<GameEffects>();
 builder.Services.AddScoped<IGameClient, ServerGameClient>();
+builder.Services.AddScoped<GameEffects>();
 
 // Live updates: SignalR hub + notifier that tracks viewers and pushes changes
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<GameNotifier>();
 builder.Services.AddSingleton<IGameUpdates>(sp => sp.GetRequiredService<GameNotifier>());
+
+// AI war correspondent
+var commentarySettings = builder.Configuration.GetSection("Commentary").Get<CommentarySettings>()
+                         ?? new CommentarySettings();
+builder.Services.AddSingleton(commentarySettings);
+builder.Services.AddHttpClient(GeminiNarrator.HttpClientName);
+builder.Services.AddSingleton<CommentaryRepository>();
+builder.Services.AddSingleton<ICommentaryRepository>(sp => sp.GetRequiredService<CommentaryRepository>());
+builder.Services.AddSingleton<CommentaryStats>();
+builder.Services.AddSingleton<GeminiNarrator>();
+builder.Services.AddSingleton<IBattleNarrator>(sp => sp.GetRequiredService<GeminiNarrator>());
+builder.Services.AddSingleton(new RequestBudget(commentarySettings.RequestsPerMinute, commentarySettings.ReservedForPlayer));
+builder.Services.AddSingleton<CommentaryQueue>();
+builder.Services.AddHostedService<CommentaryWorker>();
 
 // Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -123,6 +140,7 @@ app.Logger.LogInformation("Seeded {Count} countries into MongoDB.", seeded);
 
 await app.Services.GetRequiredService<UserRepository>().EnsureIndexesAsync();
 await app.Services.GetRequiredService<GameRepository>().EnsureIndexesAsync();
+await app.Services.GetRequiredService<CommentaryRepository>().EnsureIndexesAsync();
 
 // ---------- Request pipeline (order matters) ----------
 
@@ -158,6 +176,19 @@ app.MapGet("/api/health/db", async (MongoDbContext db, IWebHostEnvironment env) 
     var detail = env.IsDevelopment() ? error : "See server logs.";
     return Results.Problem($"MongoDB connection failed ❌ {detail}");
 });
+
+app.MapGet("/api/health/commentary", (GeminiNarrator narrator, CommentaryStats stats, RequestBudget budget) =>
+    Results.Ok(new
+    {
+        aiEnabled = narrator.IsEnabled,
+        model = narrator.CurrentModel,
+        lastWorkingModel = stats.ActiveModel,
+        aiLines = stats.AiLines,
+        templateLines = stats.TemplateLines,
+        aiCallsLeftThisMinute = budget.Remaining(DateTime.UtcNow),
+        lastError = stats.LastError,
+        lastErrorAtUtc = stats.LastErrorAtUtc
+    }));
 
 // e.g. /api/countries?search=af&minSoldiers=4&sort=Population
 app.MapGet("/api/countries", async (ICountryRepository countries,

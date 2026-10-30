@@ -13,6 +13,7 @@ public interface IGameClient
 
     Task<GameViewDto?> GetGameAsync(string gameId);
     Task<IReadOnlyList<GameEventDto>> GetEventsAsync(string gameId, int afterSequence);
+    Task<IReadOnlyList<CommentaryDto>> GetCommentaryAsync(string gameId);
 
     Task<GameActionResult> PlaceReinforcementsAsync(string gameId, IReadOnlyDictionary<string, int> placements);
     Task<GameActionResult> TransferAsync(string gameId, string from, string to, int count);

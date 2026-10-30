@@ -83,8 +83,9 @@ public sealed record GameSummaryDto(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc);
 
-// Pushed to every open screen when a game changes. LastSequence is -1 when only the viewer count changed.
-public sealed record GameUpdate(string GameId, int LastSequence, int Viewers);
+public sealed record GameUpdate(string GameId, int LastSequence, int Viewers, bool HasCommentary = false);
+
+public sealed record CommentaryDto(int AboutSequence, int Round, string Text, bool IsAi);
 
 public sealed record GameActionResult(bool Ok, string? Error, GameViewDto? Game)
 {

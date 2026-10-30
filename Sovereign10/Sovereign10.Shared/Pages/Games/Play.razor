@@ -222,6 +222,35 @@ else
                             Interactive="CanAct"
                             OnCountryClick="OnCountryClick" />
 
+                <div class="commentary" aria-live="polite">
+                    <div class="commentary-head">
+                        <span class="on-air"><span class="live-dot" aria-hidden="true"></span>LIVE COMMENTARY</span>
+                        @if (LatestLine is { IsAi: true })
+                        {
+                            <span class="ai-badge" title="Written live by AI from the real battle facts">AI</span>
+                        }
+                    </div>
+                    @if (LatestLine is { } line)
+                    {
+                        <div>
+                            <p class="commentary-line" @key="line.AboutSequence">@line.Text</p>
+                            @if (EarlierLines.Count > 0)
+                            {
+                                <ul class="commentary-earlier">
+                                    @foreach (var earlier in EarlierLines)
+                                    {
+                                        <li>@earlier.Text</li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="commentary-line idle">The commentators are taking their seats…</p>
+                    }
+                </div>
+
                 @if (_lastDice is { } dice)
                 {
                     <div class="@(_rolling ? "panel battle shaking" : "panel battle")">
@@ -343,6 +372,7 @@ else
     [SupplyParameterFromQuery] public bool Intro { get; set; }
 
     private const int LogSize = 150;
+    private const int EarlierLineCount = 3;
 
     private GameViewDto? _game;
     private LiveBoard? _board;
@@ -355,6 +385,10 @@ else
     private string? _watchingGameId;
     private IDisposable? _subscription;
     private CancellationTokenSource _delays = new();
+    private List<CommentaryDto> _commentary = new();
+    private int _playedThrough;
+    private bool _loadingCommentary;
+    private bool _commentaryAgain;
 
     private bool _loading = true;
     private bool _busy;
@@ -379,6 +413,20 @@ else
     private int _transferCount = 1;
 
     private bool IsPlaying => _playing || _queue.Count > 0;
+
+    private List<CommentaryDto> VisibleLines =>
+        _commentary.Where(c => c.AboutSequence <= _playedThrough).OrderBy(c => c.AboutSequence).ToList();
+
+    private CommentaryDto? LatestLine => VisibleLines.LastOrDefault();
+
+    private List<CommentaryDto> EarlierLines
+    {
+        get
+        {
+            var visible = VisibleLines;
+            return visible.Take(Math.Max(0, visible.Count - 1)).Reverse().Take(EarlierLineCount).ToList();
+        }
+    }
 
     private bool CanAct =>
         _game is not null && _board is not null && _game.IsMyTurn && !IsPlaying && _board.Status == "InProgress";
@@ -459,6 +507,8 @@ else
         _queue.Clear();
         _lastDice = null;
         _error = null;
+        _commentary = new();
+        _playedThrough = 0;
 
         _game = await Games.GetGameAsync(GameId);
         if (_game is not null)
@@ -471,8 +521,11 @@ else
                 _board = LiveBoard.FromView(_game);
                 _log.AddRange(await Games.GetEventsAsync(GameId, 0));
                 _lastQueued = _game.LastSequence;
+                _playedThrough = _game.LastSequence;
                 _lastDice = _log.LastOrDefault(e => e.Dice is not null)?.Dice;
             }
+
+            _commentary = (await Games.GetCommentaryAsync(GameId)).ToList();
 
             ResetForms();
             _viewers = Updates.ViewerCount(GameId);
@@ -510,6 +563,7 @@ else
         if (start is null) return;
 
         _board = LiveBoard.FromStart(start);
+        _playedThrough = start.Sequence;
         _log.Add(start);
         foreach (var e in history.Where(e => e.Sequence > start.Sequence))
             _queue.Enqueue(e);
@@ -520,10 +574,35 @@ else
     {
         if (_disposed) return;
         _viewers = update.Viewers;
+        if (update.HasCommentary)
+            await LoadCommentaryAsync();
         if (update.LastSequence > _lastQueued)
             await FetchNewEventsAsync();
         StateHasChanged();
     });
+
+    private async Task LoadCommentaryAsync()
+    {
+        if (_loadingCommentary)
+        {
+            _commentaryAgain = true;
+            return;
+        }
+
+        _loadingCommentary = true;
+        try
+        {
+            do
+            {
+                _commentaryAgain = false;
+                _commentary = (await Games.GetCommentaryAsync(GameId)).ToList();
+            } while (_commentaryAgain && !_disposed);
+        }
+        finally
+        {
+            _loadingCommentary = false;
+        }
+    }
 
     private async Task FetchNewEventsAsync()
     {
@@ -586,6 +665,7 @@ else
 
                 _game = latest;
                 _board = LiveBoard.FromView(latest);
+                _playedThrough = latest.LastSequence;
                 ResetForms();
                 return;
             }
@@ -626,6 +706,7 @@ else
 
         var defenderOwner = DefenderOwnerOf(e);
         _board.Apply(e);
+        _playedThrough = Math.Max(_playedThrough, e.Sequence);
         if (e.Dice is not null) _lastDice = e.Dice;
 
         _log.Add(e);
@@ -818,6 +899,7 @@ else
                 {
                     _game = latest;
                     _board = LiveBoard.FromView(latest);
+                    _playedThrough = latest.LastSequence;
                     ResetForms();
                 }
             }
