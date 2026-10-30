@@ -7,268 +7,279 @@
 
 @if (_loading)
 {
-    <p>Loading the war room…</p>
+    <div class="panel"><p class="m-0">Loading the war room…</p></div>
 }
 else if (_game is null || _board is null)
 {
-    <div class="alert alert-warning">That game does not exist. <a href="/my-games">Back to my games</a></div>
+    <div class="panel"><p class="m-0">That game does not exist. <a href="/my-games">Back to my games</a></p></div>
 }
 else
 {
     <div class="war-room">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h1 class="h4 m-0">@_game.OwnerName's war</h1>
-        <span class="badge bg-secondary">Round @_board.Round</span>
-        <span class="badge @StatusBadge">@StatusText</span>
-        @if (_board.Status == "InProgress")
-        {
-            <span class="badge bg-info text-dark">@TurnText</span>
-        }
-        <span class="badge bg-light text-dark border">@ViewerText</span>
-    </div>
-
-    @if (!_game.IsOwner)
-    {
-        <div class="alert alert-dark">
-            You are watching live as a spectator. Only @_game.OwnerName can play turns.
-            <a href="/new-game" class="alert-link">Start your own game</a>
-        </div>
-    }
-
-    @if (_error is not null)
-    {
-        <div class="alert alert-danger">@_error</div>
-    }
-
-    @if (IsPlaying)
-    {
-        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2">
-            <span class="flex-grow-1"><strong>Live:</strong> @_nowPlaying</span>
-            <span class="small">@_queue.Count to go</span>
-            <button type="button" class="btn btn-sm @(_fastForward ? "btn-dark" : "btn-outline-dark")"
-                    aria-pressed="@_fastForward" @onclick="ToggleFastForward">Fast-forward</button>
-            <button type="button" class="btn btn-sm btn-outline-dark" @onclick="SkipToNow">Skip to now</button>
-        </div>
-    }
-
-    <div class="row g-3">
-        <div class="col-lg-8">
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h2 class="h5">The world</h2>
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead>
-                                <tr><th>Country</th><th>Held by</th><th class="text-end">Soldiers</th></tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var t in _board.Territories.OrderBy(t => t.Name))
-                                {
-                                    <tr class="@RowClass(t)">
-                                        <td>
-                                            @t.Name
-                                            @if (t.Name == _board.AttackFrom)
-                                            {
-                                                <span class="badge bg-danger ms-1">attacking</span>
-                                            }
-                                            @if (t.Name == _board.AttackTo)
-                                            {
-                                                <span class="badge bg-warning text-dark ms-1">under attack</span>
-                                            }
-                                        </td>
-                                        <td>@PlayerName(t.OwnerId)</td>
-                                        <td class="text-end fw-bold">@t.Soldiers</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            @if (_lastDice is { } dice)
+        <div class="wr-header">
+            <h1 class="wr-title">@_game.OwnerName's war</h1>
+            <span class="pill">Round @_board.Round</span>
+            <span class="pill @StatusPill">@StatusText</span>
+            <span class="pill">@ViewerText</span>
+            @if (_board.Status == "InProgress")
             {
-                <div class="card mb-3 border-warning">
-                    <div class="card-body">
-                        <h2 class="h5">Latest battle: @dice.From vs @dice.To</h2>
-                        <div class="d-flex flex-wrap gap-3">
+                <span class="turn-banner @(IsHumanTurnOnBoard ? "mine" : "")" style="@TurnBannerStyle">@TurnText</span>
+            }
+        </div>
+
+        @if (!_game.IsOwner)
+        {
+            <div class="panel py-3">
+                You are watching live as a spectator. Only @_game.OwnerName can play turns.
+                <a href="/new-game">Start your own war</a>
+            </div>
+        }
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger fw-bold" role="alert">@_error</div>
+        }
+
+        @if (IsPlaying)
+        {
+            <div class="live-bar" role="status" aria-live="polite">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span class="live-text">@_nowPlaying</span>
+                <span class="small fw-bold">@_queue.Count to go</span>
+                <button type="button" class="btn-game btn-sm @(_fastForward ? "btn-purple" : "btn-white")"
+                        aria-pressed="@_fastForward" @onclick="ToggleFastForward">Fast-forward</button>
+                <button type="button" class="btn-game btn-sm btn-white" @onclick="SkipToNow">Skip to now</button>
+            </div>
+        }
+
+        <div class="wr-grid">
+            <aside class="wr-left">
+                <div class="panel">
+                    <div class="commander">
+                        <div class="commander-avatar" style="@AvatarStyle(_game.HumanPlayerId)">@Initials(_game.OwnerName)</div>
+                        <div>
+                            <div class="display" style="font-size: 22px;">@_game.OwnerName</div>
+                            <div class="hint">@(HumanOut ? "Defeated" : "Commander")</div>
+                        </div>
+                    </div>
+
+                    <div class="stat-row">
+                        <div class="stat">
+                            <div class="stat-value">@_board.CountriesOf(_game.HumanPlayerId)<span style="font-size: 16px;">/10</span></div>
+                            <div class="stat-label">NATIONS</div>
+                        </div>
+                        <div class="stat">
+                            <div class="stat-value">@_board.SoldiersOf(_game.HumanPlayerId)</div>
+                            <div class="stat-label">SOLDIERS</div>
+                        </div>
+                    </div>
+
+                    @if (CanAct && _game.Phase == "Reinforce")
+                    {
+                        <div class="action-stack">
+                            <div class="reinforce-box">
+                                <div class="reinforce-title">+@_game.PendingReinforcements NEW TROOPS!</div>
+                                <div class="hint">Tap your countries on the map, or use + and −. @RemainingToPlace left to place.</div>
+                                @foreach (var t in MyTerritories)
+                                {
+                                    <div class="counter-row">
+                                        <span class="name">@t.Name (@t.Soldiers)</span>
+                                        <button type="button" class="counter-btn" aria-label="Remove one from @t.Name"
+                                                @onclick="() => Adjust(t.Name, -1)">−</button>
+                                        <span class="counter-value">@_placements.GetValueOrDefault(t.Name)</span>
+                                        <button type="button" class="counter-btn plus" aria-label="Add one to @t.Name"
+                                                @onclick="() => Adjust(t.Name, 1)">+</button>
+                                    </div>
+                                }
+                            </div>
+                            <button type="button" class="btn-game btn-green btn-block" disabled="@(_busy || RemainingToPlace != 0)"
+                                    @onclick="() => Run(() => Games.PlaceReinforcementsAsync(GameId, _placements))">
+                                Place soldiers
+                            </button>
+                        </div>
+                    }
+                    else if (CanAct && _game.Phase == "Attacking")
+                    {
+                        <div class="action-stack">
+                            <div class="display" style="font-size: 20px;">@_game.ActiveAttack?.From → @_game.ActiveAttack?.To</div>
+                            <div>Chance to conquer: <strong>@Percent(_game.ActiveAttack?.WinChance ?? 0)</strong></div>
+                            <button type="button" class="btn-game btn-gold btn-xl btn-block" disabled="@_busy"
+                                    @onclick="() => Run(() => Games.RollAsync(GameId))">ROLL!</button>
+                            <button type="button" class="btn-game btn-white btn-block" disabled="@_busy"
+                                    @onclick="() => Run(() => Games.StopAttackAsync(GameId))">Retreat (ends turn)</button>
+                        </div>
+                    }
+                    else if (CanAct)
+                    {
+                        <div class="action-stack">
+                            @if (_game.Phase == "Main")
+                            {
+                                <div class="hint">Tap one of your countries, then an enemy, or choose below.</div>
+                                <div>
+                                    <label class="form-label" for="attackFrom">Attack from</label>
+                                    <select id="attackFrom" class="form-select" @bind="_attackFrom">
+                                        @foreach (var t in MyTerritories.Where(t => t.Soldiers >= 2))
+                                        {
+                                            <option value="@t.Name">@t.Name (@t.Soldiers)</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label" for="attackTo">Target</label>
+                                    <select id="attackTo" class="form-select" @bind="_attackTo">
+                                        @foreach (var t in EnemyTerritories)
+                                        {
+                                            <option value="@t.Name">@t.Name (@t.Soldiers) · @PlayerName(t.OwnerId)</option>
+                                        }
+                                    </select>
+                                </div>
+                                <button type="button" class="btn-game btn-red btn-block" disabled="@(_busy || AttackOdds is null)"
+                                        @onclick="() => Run(() => Games.AttackAsync(GameId, _attackFrom!, _attackTo!))">
+                                    @AttackLabel
+                                </button>
+                            }
+                            else
+                            {
+                                <div class="hint">Your attack is over. Move troops if you like, then end your turn.</div>
+                            }
+
+                            @if (MyTerritories.Count > 1)
+                            {
+                                <div class="reinforce-box" style="border-color: var(--s10-purple); background: #F3EEFF;">
+                                    <div class="reinforce-title" style="color: #5B33C2;">MOVE TROOPS</div>
+                                    <label class="form-label mt-2" for="moveFrom">From</label>
+                                    <select id="moveFrom" class="form-select" @bind="_transferFrom">
+                                        @foreach (var t in MyTerritories.Where(t => t.Soldiers >= 2))
+                                        {
+                                            <option value="@t.Name">@t.Name (@t.Soldiers)</option>
+                                        }
+                                    </select>
+                                    <label class="form-label mt-2" for="moveTo">To</label>
+                                    <select id="moveTo" class="form-select" @bind="_transferTo">
+                                        @foreach (var t in MyTerritories)
+                                        {
+                                            <option value="@t.Name">@t.Name (@t.Soldiers)</option>
+                                        }
+                                    </select>
+                                    <label class="form-label mt-2" for="moveCount">How many</label>
+                                    <input id="moveCount" type="number" min="1" class="form-control" @bind="_transferCount" />
+                                    <button type="button" class="btn-game btn-purple btn-block mt-3" disabled="@_busy"
+                                            @onclick="() => Run(() => Games.TransferAsync(GameId, _transferFrom ?? string.Empty, _transferTo ?? string.Empty, _transferCount))">
+                                        Move
+                                    </button>
+                                </div>
+                            }
+
+                            <button type="button" class="btn-game btn-white btn-block" disabled="@_busy"
+                                    @onclick="() => Run(() => Games.EndTurnAsync(GameId))">
+                                @(_game.Phase == "Main" ? "Skip turn" : "End turn")
+                            </button>
+                        </div>
+                    }
+                    else if (_board.Status == "Won")
+                    {
+                        <p class="display m-0" style="font-size: 26px; color: #0B6B3D;">You conquered the world!</p>
+                    }
+                    else if (_board.Status == "Lost")
+                    {
+                        <p class="display" style="font-size: 24px; color: #A1262B;">Your empire has fallen.</p>
+                        <a class="btn-game btn-gold btn-block" href="/new-game">Play again</a>
+                    }
+                    else
+                    {
+                        <p class="hint m-0">@(IsPlaying ? "Watching the moves unfold…" : "Waiting for the other generals…")</p>
+                    }
+                </div>
+            </aside>
+
+            <section class="wr-center">
+                <WorldBoard Board="_board"
+                            Players="_game.Players"
+                            HumanPlayerId="@_game.HumanPlayerId"
+                            SelectedFrom="@(CanAct ? _attackFrom : null)"
+                            SelectedTo="@(CanAct ? _attackTo : null)"
+                            Interactive="CanAct"
+                            OnCountryClick="OnCountryClick" />
+
+                @if (_lastDice is { } dice)
+                {
+                    <div class="panel battle">
+                        <div class="battle-ribbon">BATTLE!</div>
+                        <div class="battle-sides">
+                            <div class="battle-side">
+                                <div class="label" style="color: #A06A00;">ATTACKER</div>
+                                <div class="country">@dice.From</div>
+                                <div class="count">@dice.AttackerRemaining</div>
+                            </div>
+                            <div class="battle-vs">VS</div>
+                            <div class="battle-side">
+                                <div class="label" style="color: #C2410C;">DEFENDER</div>
+                                <div class="country">@dice.To</div>
+                                <div class="count">@dice.DefenderRemaining</div>
+                            </div>
+                        </div>
+                        <div class="dice-row">
                             @for (var i = 0; i < dice.AttackerRolls.Count; i++)
                             {
                                 var a = dice.AttackerRolls[i];
                                 var d = dice.DefenderRolls[i];
-                                <div class="text-center border rounded p-2">
-                                    <div class="small text-muted">Soldier @(i + 1)</div>
-                                    <div class="fs-4 fw-bold">@a <span class="text-muted fs-6">vs</span> @d</div>
-                                    <div class="small fw-semibold @OutcomeClass(a, d)">@OutcomeText(a, d)</div>
+                                <div class="dice-pair">
+                                    <DiceFace Value="a" Side="attacker" />
+                                    <DiceFace Value="d" Side="defender" />
+                                    <span class="outcome @OutcomeClass(a, d)">@OutcomeText(a, d)</span>
                                 </div>
                             }
                         </div>
-                        <p class="mb-0 mt-2">
-                            @dice.From lost @dice.AttackerLosses (now @dice.AttackerRemaining) ·
-                            @dice.To lost @dice.DefenderLosses (now @dice.DefenderRemaining)
-                            @if (dice.Conquered) { <strong class="text-success"> · Conquered!</strong> }
-                            @if (dice.Failed) { <strong class="text-danger"> · Attack failed</strong> }
+                        <p class="text-center mt-3 mb-0 fw-bold">
+                            @dice.From lost @dice.AttackerLosses · @dice.To lost @dice.DefenderLosses
+                            @if (dice.Conquered)
+                            {
+                                <span class="pill pill-green ms-1">CONQUERED!</span>
+                            }
+                            @if (dice.Failed)
+                            {
+                                <span class="pill pill-red ms-1">ATTACK FAILED</span>
+                            }
                         </p>
                     </div>
-                </div>
-            }
+                }
+            </section>
 
-            @if (_game.IsMyTurn && !IsPlaying && _board.Status == "InProgress")
-            {
-                <div class="card mb-3 border-primary">
-                    <div class="card-body">
-                        @if (_game.Phase == "Reinforce")
-                        {
-                            <div>
-                                <h2 class="h5">Place your reinforcements</h2>
-                                <p>You have <strong>@RemainingToPlace</strong> of @_game.PendingReinforcements soldiers left to place.</p>
-                                @foreach (var t in MyTerritories)
-                                {
-                                    <div class="d-flex align-items-center gap-2 mb-2">
-                                        <span class="flex-grow-1">@t.Name (@t.Soldiers)</span>
-                                        <button type="button" class="btn btn-outline-secondary" aria-label="Remove one from @t.Name"
-                                                @onclick="() => Adjust(t.Name, -1)">−</button>
-                                        <span class="fw-bold" style="width: 2rem; text-align: center;">@_placements.GetValueOrDefault(t.Name)</span>
-                                        <button type="button" class="btn btn-outline-secondary" aria-label="Add one to @t.Name"
-                                                @onclick="() => Adjust(t.Name, 1)">+</button>
-                                    </div>
-                                }
-                                <button type="button" class="btn btn-primary" disabled="@(_busy || RemainingToPlace != 0)"
-                                        @onclick="() => Run(() => Games.PlaceReinforcementsAsync(GameId, _placements))">
-                                    Place soldiers
-                                </button>
-                            </div>
-                        }
-                        else if (_game.Phase == "Attacking")
-                        {
-                            <div>
-                                <h2 class="h5">Attack in progress: @_game.ActiveAttack?.From → @_game.ActiveAttack?.To</h2>
-                                <p>Chance to conquer if you keep rolling: <strong>@Percent(_game.ActiveAttack?.WinChance ?? 0)</strong></p>
-                                <div class="d-flex gap-2">
-                                    <button type="button" class="btn btn-warning" disabled="@_busy"
-                                            @onclick="() => Run(() => Games.RollAsync(GameId))">Roll again</button>
-                                    <button type="button" class="btn btn-outline-secondary" disabled="@_busy"
-                                            @onclick="() => Run(() => Games.StopAttackAsync(GameId))">Stop attack (ends turn)</button>
-                                </div>
-                            </div>
-                        }
-                        else
-                        {
-                            <div>
-                                <h2 class="h5">Your move</h2>
-                                @if (_game.Phase == "Main")
-                                {
-                                    <div class="row g-2 align-items-end mb-3">
-                                        <div class="col-sm-4">
-                                            <label class="form-label" for="attackFrom">Attack from</label>
-                                            <select id="attackFrom" class="form-select" @bind="_attackFrom">
-                                                @foreach (var t in MyTerritories.Where(t => t.Soldiers >= 2))
-                                                {
-                                                    <option value="@t.Name">@t.Name (@t.Soldiers)</option>
-                                                }
-                                            </select>
-                                        </div>
-                                        <div class="col-sm-4">
-                                            <label class="form-label" for="attackTo">Target</label>
-                                            <select id="attackTo" class="form-select" @bind="_attackTo">
-                                                @foreach (var t in EnemyTerritories)
-                                                {
-                                                    <option value="@t.Name">@t.Name (@t.Soldiers) · @PlayerName(t.OwnerId)</option>
-                                                }
-                                            </select>
-                                        </div>
-                                        <div class="col-sm-4">
-                                            <button type="button" class="btn btn-danger w-100" disabled="@(_busy || AttackOdds is null)"
-                                                    @onclick="() => Run(() => Games.AttackAsync(GameId, _attackFrom!, _attackTo!))">
-                                                @AttackLabel
-                                            </button>
-                                        </div>
-                                    </div>
-                                }
-                                else
-                                {
-                                    <p class="text-muted">Your attack is over. You can still move soldiers, then end your turn.</p>
-                                }
-
-                                @if (MyTerritories.Count > 1)
-                                {
-                                    <div class="row g-2 align-items-end mb-3">
-                                        <div class="col-sm-4">
-                                            <label class="form-label" for="moveFrom">Move soldiers from</label>
-                                            <select id="moveFrom" class="form-select" @bind="_transferFrom">
-                                                @foreach (var t in MyTerritories.Where(t => t.Soldiers >= 2))
-                                                {
-                                                    <option value="@t.Name">@t.Name (@t.Soldiers)</option>
-                                                }
-                                            </select>
-                                        </div>
-                                        <div class="col-sm-3">
-                                            <label class="form-label" for="moveTo">To</label>
-                                            <select id="moveTo" class="form-select" @bind="_transferTo">
-                                                @foreach (var t in MyTerritories)
-                                                {
-                                                    <option value="@t.Name">@t.Name (@t.Soldiers)</option>
-                                                }
-                                            </select>
-                                        </div>
-                                        <div class="col-sm-2">
-                                            <label class="form-label" for="moveCount">How many</label>
-                                            <input id="moveCount" type="number" min="1" class="form-control" @bind="_transferCount" />
-                                        </div>
-                                        <div class="col-sm-3">
-                                            <button type="button" class="btn btn-outline-primary w-100" disabled="@_busy"
-                                                    @onclick="() => Run(() => Games.TransferAsync(GameId, _transferFrom ?? string.Empty, _transferTo ?? string.Empty, _transferCount))">
-                                                Move
-                                            </button>
-                                        </div>
-                                    </div>
-                                }
-
-                                <button type="button" class="btn btn-dark" disabled="@_busy"
-                                        @onclick="() => Run(() => Games.EndTurnAsync(GameId))">
-                                    @(_game.Phase == "Main" ? "Skip turn" : "End turn")
-                                </button>
-                            </div>
-                        }
-                    </div>
-                </div>
-            }
-        </div>
-
-
-        <div class="col-lg-4">
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h2 class="h5">Players</h2>
-                    <ul class="list-unstyled mb-0">
+            <aside class="wr-right">
+                <div class="panel">
+                    <h2 class="panel-title">Generals</h2>
+                    <ul class="roster">
                         @foreach (var id in _game.TurnOrder)
                         {
                             var p = _game.Players.First(x => x.Id == id);
                             var isOut = _board.Eliminated.Contains(id);
-                            <li class="d-flex justify-content-between py-1 @(isOut ? "text-decoration-line-through text-muted" : "") @(id == _board.CurrentPlayerId ? "fw-bold" : "")">
-                                <span>@(id == _board.CurrentPlayerId ? "▶ " : "")@p.Name @(p.IsHuman ? "(player)" : "")</span>
-                                <span>@_board.CountriesOf(id) nations · @_board.SoldiersOf(id)</span>
+                            var isNow = id == _board.CurrentPlayerId && !isOut;
+                            <li>
+                                <span class="swatch" style="@SwatchStyle(id)"></span>
+                                <span class="who @(isOut ? "out" : "") @(isNow ? "now" : "")">@(isNow ? "▶ " : "")@p.Name@(p.IsHuman ? " (player)" : "")</span>
+                                <span class="small fw-bold">@_board.CountriesOf(id) · @_board.SoldiersOf(id)</span>
                             </li>
                         }
                     </ul>
                 </div>
-            </div>
 
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="h5">War log</h2>
-                    <div style="max-height: 520px; overflow-y: auto;">
+                <div class="panel">
+                    <h2 class="panel-title">War room</h2>
+                    <div class="feed">
                         @foreach (var e in _log.AsEnumerable().Reverse().Take(80))
                         {
-                            <div class="small py-1 border-bottom @(e.Type == "npcDecision" ? "text-primary" : "")">
-                                <span class="text-muted">@($"R{e.Round}")</span> @e.Text
+                            <div class="feed-item @(e.Type == "npcDecision" ? "decision" : "")">
+                                <span class="feed-avatar" style="@AvatarStyle(e.PlayerId)">@InitialOf(e.PlayerId)</span>
+                                <div>
+                                    <div class="feed-round">@($"ROUND {e.Round}")</div>
+                                    @e.Text
+                                </div>
                             </div>
                         }
                     </div>
                 </div>
-            </div>
+            </aside>
         </div>
-    </div>
     </div>
 }
 
@@ -309,6 +320,13 @@ else
 
     private bool IsPlaying => _playing || _queue.Count > 0;
 
+    private bool CanAct =>
+        _game is not null && _board is not null && _game.IsMyTurn && !IsPlaying && _board.Status == "InProgress";
+
+    private bool IsHumanTurnOnBoard => _board is not null && _game is not null && _board.CurrentPlayerId == _game.HumanPlayerId;
+
+    private bool HumanOut => _board is not null && _game is not null && _board.Eliminated.Contains(_game.HumanPlayerId);
+
     // The action forms use the server's latest view; the board shows the live playback.
     private List<TerritoryDto> MyTerritories =>
         _game?.Territories.Where(t => t.OwnerId == _game.HumanPlayerId).OrderBy(t => t.Name).ToList() ?? new();
@@ -330,15 +348,25 @@ else
         }
     }
 
-    private string AttackLabel => AttackOdds is { } odds ? $"Attack ({Percent(odds)} to conquer)" : "Attack";
+    private string AttackLabel => AttackOdds is { } odds ? $"ATTACK! ({Percent(odds)})" : "Pick a target";
 
     private string TurnText
     {
         get
         {
             if (_game is null || _board is null) return string.Empty;
-            if (_board.CurrentPlayerId == _game.HumanPlayerId && _game.IsOwner) return "Your turn";
+            if (IsHumanTurnOnBoard && _game.IsOwner) return "YOUR TURN!";
             return $"{PlayerName(_board.CurrentPlayerId)}'s turn";
+        }
+    }
+
+    private string TurnBannerStyle
+    {
+        get
+        {
+            if (_board is null || IsHumanTurnOnBoard) return string.Empty;
+            var faction = FactionOf(_board.CurrentPlayerId);
+            return $"background: {faction.Color}; color: {faction.TextColor};";
         }
     }
 
@@ -351,11 +379,11 @@ else
         _ => "In progress"
     };
 
-    private string StatusBadge => _board?.Status switch
+    private string StatusPill => _board?.Status switch
     {
-        "Won" => "bg-success",
-        "Lost" => "bg-danger",
-        _ => "bg-primary"
+        "Won" => "pill-green",
+        "Lost" => "pill-red",
+        _ => "pill-dark"
     };
 
     protected override async Task OnParametersSetAsync()
@@ -460,7 +488,7 @@ else
             {
                 while (!_disposed && _queue.TryDequeue(out var e))
                 {
-                    PlayEvent(e); ;
+                    PlayEvent(e);
                     StateHasChanged();
                     if (!_skip) await PauseAsync(DelayFor(e));
                 }
@@ -576,6 +604,32 @@ else
         }
     }
 
+    // Clicking the map: add troops while reinforcing, or pick attacker and target.
+    private void OnCountryClick(string country)
+    {
+        if (!CanAct || _game is null) return;
+
+        var territory = _game.Territories.FirstOrDefault(t => t.Name == country);
+        if (territory is null) return;
+        var mine = territory.OwnerId == _game.HumanPlayerId;
+
+        switch (_game.Phase)
+        {
+            case "Reinforce" when mine:
+                Adjust(country, 1);
+                break;
+            case "Main" when mine && territory.Soldiers >= 2:
+                _attackFrom = country;
+                break;
+            case "Main" when !mine:
+                _attackTo = country;
+                break;
+            case "AfterAttack" when mine:
+                _transferTo = country;
+                break;
+        }
+    }
+
     private void ResetForms()
     {
         var mine = MyTerritories;
@@ -597,20 +651,39 @@ else
         _placements[country] = next;
     }
 
-    private string RowClass(LiveTerritory t)
+    private Faction FactionOf(string? playerId)
     {
-        if (_board is not null && _board.ChangedCountries.Contains(t.Name)) return "table-warning";
-        return t.OwnerId == _game?.HumanPlayerId ? "table-primary" : string.Empty;
+        if (playerId is null || _game is null) return new Faction("#8A93AD", "#FFFFFF", "#5A6380");
+        var player = _game.Players.FirstOrDefault(p => p.Id == playerId);
+        return Factions.For(playerId, player?.IsHuman ?? false);
+    }
+
+    private string AvatarStyle(string? playerId)
+    {
+        var faction = FactionOf(playerId);
+        return $"background: {faction.Color}; color: {faction.TextColor};";
+    }
+
+    private string SwatchStyle(string playerId) => $"background: {FactionOf(playerId).Color};";
+
+    private string InitialOf(string? playerId) =>
+        playerId is null ? "★" : Initials(PlayerName(playerId));
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var letters = parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}" : name[..Math.Min(2, name.Length)];
+        return letters.ToUpperInvariant();
     }
 
     private string PlayerName(string playerId) =>
         _game?.Players.FirstOrDefault(p => p.Id == playerId)?.Name ?? playerId;
 
     private static string OutcomeClass(int attacker, int defender) =>
-        attacker > defender ? "text-success" : defender > attacker ? "text-danger" : "text-secondary";
+        attacker > defender ? "win" : defender > attacker ? "loss" : "tie";
 
     private static string OutcomeText(int attacker, int defender) =>
-        attacker > defender ? "Attacker wins" : defender > attacker ? "Defender wins" : "Tie";
+        attacker > defender ? "WIN" : defender > attacker ? "LOSS" : "TIE";
 
     private static string Percent(double probability) =>
         ((int)Math.Round(probability * 100)).ToString() + "%";

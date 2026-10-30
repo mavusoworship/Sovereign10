@@ -1,0 +1,221 @@
+@using System.Globalization
+
+<div class="world-board">
+    <svg viewBox="0 0 @WorldMapData.Width @WorldMapData.Height" role="img"
+         aria-label="World map showing the nations in this game">
+        <defs>
+            <radialGradient id="s10-ocean" cx="50%" cy="42%" r="78%">
+                <stop offset="0%" stop-color="#8BE3FF"></stop>
+                <stop offset="55%" stop-color="#39B8EC"></stop>
+                <stop offset="100%" stop-color="#1D8FD0"></stop>
+            </radialGradient>
+            <marker id="s10-arrowhead" viewBox="0 0 10 10" refX="6" refY="5"
+                    markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#FF3B3B"></path>
+            </marker>
+        </defs>
+
+        <rect width="@WorldMapData.Width" height="@WorldMapData.Height" rx="26" fill="url(#s10-ocean)"></rect>
+
+        @foreach (var land in WorldMapData.Land)
+        {
+            <path d="@land" class="land"></path>
+        }
+        @foreach (var water in WorldMapData.Water)
+        {
+            <path d="@water" class="lake"></path>
+        }
+
+        @if (_arrow is not null)
+        {
+            <path d="@_arrow" class="attack-arrow" marker-end="url(#s10-arrowhead)"></path>
+        }
+
+        @foreach (var token in _tokens)
+        {
+            if (token.Moved)
+            {
+                <line x1="@F(token.PinX)" y1="@F(token.PinY)" x2="@F(token.X)" y2="@F(token.Y)" class="leader"></line>
+            }
+            <circle cx="@F(token.PinX)" cy="@F(token.PinY)" r="4" class="pin"></circle>
+        }
+
+        @foreach (var token in _tokens)
+        {
+            var t = token.Territory;
+            var faction = FactionOf(t.OwnerId);
+            var radius = token.Radius;
+            var labelWidth = 18 + t.Name.Length * 7.4;
+
+            <g class="@TokenClass(t)" transform="translate(@F(token.X) @F(token.Y))"
+               role="button" tabindex="0"
+               aria-label="@($"{t.Name}, {OwnerName(t.OwnerId)}, {t.Soldiers} soldiers")"
+               @onclick="() => ClickAsync(t.Name)">
+                <circle r="@(radius + 6)" class="token-ring"></circle>
+                <circle r="@radius" fill="@faction.Color" class="token-disc"></circle>
+                <text class="token-count" y="10" fill="@faction.TextColor">@t.Soldiers</text>
+
+                @if (t.OwnerId == HumanPlayerId)
+                {
+                    <path class="token-crown" transform="translate(-17 -58)"
+                          d="M 2 20 L 4 4 L 11 11 L 17 2 L 23 11 L 30 4 L 32 20 Z"></path>
+                }
+
+                <g transform="translate(0 @(radius + 18))">
+                    <rect x="@F(-labelWidth / 2)" y="-13" width="@F(labelWidth)" height="24" rx="12" class="token-label"></rect>
+                    <text class="token-name" y="4">@t.Name</text>
+                </g>
+            </g>
+        }
+    </svg>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LiveBoard Board { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<PlayerDto> Players { get; set; } = Array.Empty<PlayerDto>();
+    [Parameter] public string HumanPlayerId { get; set; } = string.Empty;
+    [Parameter] public string? SelectedFrom { get; set; }
+    [Parameter] public string? SelectedTo { get; set; }
+    [Parameter] public bool Interactive { get; set; }
+    [Parameter] public EventCallback<string> OnCountryClick { get; set; }
+
+    private List<Token> _tokens = new();
+    private string? _arrow;
+
+    private sealed class Token
+    {
+        public required LiveTerritory Territory { get; init; }
+        public double PinX { get; init; }
+        public double PinY { get; init; }
+        public double X { get; set; }
+        public double Y { get; set; }
+        public int Radius { get; init; }
+        public double BoxWidth { get; init; }
+        public double BoxHeight { get; init; }
+        public bool Moved => Math.Abs(X - PinX) + Math.Abs(Y - PinY) > 6;
+    }
+
+    protected override void OnParametersSet()
+    {
+        _tokens = LayoutTokens(Board.Territories);
+        _arrow = BuildArrow(Board.AttackFrom ?? SelectedFrom, Board.AttackTo ?? SelectedTo);
+    }
+
+    // Places each token on its country, then pushes overlapping token+label boxes apart (e.g. in Europe).
+    private List<Token> LayoutTokens(IEnumerable<LiveTerritory> territories)
+    {
+        var tokens = territories
+            .OrderBy(t => t.Name)
+            .Select(t =>
+            {
+                var (x, y) = WorldMapData.Places.TryGetValue(t.Name, out var place)
+                    ? place
+                    : (WorldMapData.Width / 2.0, WorldMapData.Height / 2.0);
+                var radius = t.OwnerId == HumanPlayerId ? 30 : 26;
+                return new Token
+                {
+                    Territory = t,
+                    PinX = x,
+                    PinY = y,
+                    X = x,
+                    Y = y,
+                    Radius = radius,
+                    BoxWidth = Math.Max(2 * radius + 14, 18 + t.Name.Length * 7.4) + 6,
+                    BoxHeight = 2 * radius + 44
+                };
+            })
+            .ToList();
+
+        for (var pass = 0; pass < 200; pass++)
+        {
+            var moved = false;
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                for (var j = i + 1; j < tokens.Count; j++)
+                {
+                    var a = tokens[i];
+                    var b = tokens[j];
+                    var overlapX = (a.BoxWidth + b.BoxWidth) / 2 - Math.Abs(b.X - a.X);
+                    var overlapY = (a.BoxHeight + b.BoxHeight) / 2 - Math.Abs(b.Y - a.Y);
+                    if (overlapX <= 0 || overlapY <= 0) continue;
+
+                    // Separate along whichever direction needs the smaller move.
+                    if (overlapX < overlapY)
+                    {
+                        var shift = (overlapX / 2 + 0.5) * (b.X >= a.X ? 1 : -1);
+                        a.X -= shift;
+                        b.X += shift;
+                    }
+                    else
+                    {
+                        var shift = (overlapY / 2 + 0.5) * (b.Y >= a.Y ? 1 : -1);
+                        a.Y -= shift;
+                        b.Y += shift;
+                    }
+                    moved = true;
+                }
+            }
+
+            foreach (var token in tokens)
+            {
+                token.X = Math.Clamp(token.X, token.BoxWidth / 2 + 6, WorldMapData.Width - token.BoxWidth / 2 - 6);
+                token.Y = Math.Clamp(token.Y, token.Radius + 30, WorldMapData.Height - token.Radius - 44);
+            }
+
+            if (!moved) break;
+        }
+
+        return tokens;
+    }
+
+    // A curved arrow from the attacker's token to the target's token.
+    private string? BuildArrow(string? from, string? to)
+    {
+        var a = _tokens.FirstOrDefault(t => t.Territory.Name == from);
+        var b = _tokens.FirstOrDefault(t => t.Territory.Name == to);
+        if (a is null || b is null || a == b) return null;
+
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        if (length < 1) return null;
+
+        var ux = dx / length;
+        var uy = dy / length;
+        var startX = a.X + ux * 36;
+        var startY = a.Y + uy * 36;
+        var endX = b.X - ux * 44;
+        var endY = b.Y - uy * 44;
+        var bend = Math.Min(80, length * 0.25);
+        var controlX = (startX + endX) / 2 - uy * bend;
+        var controlY = (startY + endY) / 2 + ux * bend;
+
+        return $"M {F(startX)} {F(startY)} Q {F(controlX)} {F(controlY)} {F(endX)} {F(endY)}";
+    }
+
+    private string TokenClass(LiveTerritory t)
+    {
+        var classes = new List<string> { "token" };
+        if (t.OwnerId == HumanPlayerId) classes.Add("mine");
+        if (Board.ChangedCountries.Contains(t.Name)) classes.Add("changed");
+        if (t.Name == (Board.AttackFrom ?? SelectedFrom)) classes.Add("attacking");
+        if (t.Name == (Board.AttackTo ?? SelectedTo)) classes.Add("defending");
+        if (Interactive) classes.Add("clickable");
+        return string.Join(' ', classes);
+    }
+
+    private Task ClickAsync(string country) =>
+        Interactive ? OnCountryClick.InvokeAsync(country) : Task.CompletedTask;
+
+    private Faction FactionOf(string playerId)
+    {
+        var player = Players.FirstOrDefault(p => p.Id == playerId);
+        return Factions.For(playerId, player?.IsHuman ?? playerId == HumanPlayerId);
+    }
+
+    private string OwnerName(string playerId) =>
+        Players.FirstOrDefault(p => p.Id == playerId)?.Name ?? playerId;
+
+    // SVG numbers must always use a dot as the decimal separator, whatever the PC's region settings.
+    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+}

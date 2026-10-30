@@ -1,31 +1,39 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<div class="s10-app">
+    <header class="s10-topbar">
+        <a class="s10-logo" href="/" aria-label="Sovereign 10 home">
+            <svg width="34" height="24" viewBox="0 0 34 22" aria-hidden="true">
+                <path d="M 2 20 L 4 4 L 11 11 L 17 2 L 23 11 L 30 4 L 32 20 Z"
+                      fill="#FFC531" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"></path>
+            </svg>
+            <span>SOVEREIGN <em>10</em></span>
+        </a>
 
-    <main>
-        <div class="top-row px-4">
+        <nav class="s10-nav" aria-label="Main">
+            <NavLink class="s10-navlink" href="new-game">New game</NavLink>
+            <NavLink class="s10-navlink" href="my-games">My games</NavLink>
+        </nav>
 
+        <div class="s10-account">
             <AuthorizeView>
                 <Authorized>
-                    <span>Hi, @context.User.Identity?.Name</span>
-                    <form method="post" action="/account/logout" class="d-inline">
+                    <span class="s10-hello">@context.User.Identity?.Name</span>
+                    <form method="post" action="/account/logout" class="m-0">
                         <AntiforgeryToken />
-                        <button type="submit" class="btn btn-link">Log out</button>
+                        <button type="submit" class="btn-game btn-white btn-sm">Log out</button>
                     </form>
                 </Authorized>
                 <NotAuthorized>
-                    <a href="/login">Log in</a>
-                    <a href="/register">Sign up</a>
+                    <a href="/login" class="btn-game btn-white btn-sm">Log in</a>
+                    <a href="/register" class="btn-game btn-gold btn-sm">Sign up</a>
                 </NotAuthorized>
             </AuthorizeView>
         </div>
+    </header>
 
-        <article class="content px-4">
-            @Body
-        </article>
+    <main class="s10-main">
+        @Body
     </main>
 </div>
 
