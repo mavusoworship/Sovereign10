@@ -16,6 +16,7 @@ using Sovereign10.Shared.Services;
 using Sovereign10.Web.Auth;
 using Sovereign10.Web.Components;
 using Sovereign10.Web.Games;
+using Sovereign10.Web.Live;
 using Sovereign10.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -56,6 +57,11 @@ builder.Services.AddSingleton<NpcTurnRunner>();
 builder.Services.AddSingleton<GameLocks>();
 builder.Services.AddSingleton<GameService>();
 builder.Services.AddScoped<IGameClient, ServerGameClient>();
+
+// Live updates: SignalR hub + notifier that tracks viewers and pushes changes
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<GameNotifier>();
+builder.Services.AddSingleton<IGameUpdates>(sp => sp.GetRequiredService<GameNotifier>());
 
 // Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -141,6 +147,7 @@ app.MapRazorComponents<App>()
 
 app.MapAccountEndpoints();
 app.MapGameEndpoints();
+app.MapHub<GameHub>("/hubs/game");
 
 app.MapGet("/api/health/db", async (MongoDbContext db, IWebHostEnvironment env) =>
 {

@@ -171,7 +171,7 @@
         var result = await Games.CreateGameAsync(_selected.Name);
         if (result.Ok && result.Game is not null)
         {
-            Nav.NavigateTo($"/games/{result.Game.Id}");
+            Nav.NavigateTo($"/games/{result.Game.Id}?intro=true");
             return;
         }
 

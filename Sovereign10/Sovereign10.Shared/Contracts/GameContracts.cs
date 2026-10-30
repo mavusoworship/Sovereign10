@@ -45,14 +45,30 @@ public sealed record DiceRollDto(
     bool Conquered,
     bool Failed);
 
-public sealed record GameEventDto(
-    int Sequence,
-    int Round,
-    string Type,
-    string? PlayerId,
-    string Text,
-    DateTime OccurredAtUtc,
-    DiceRollDto? Dice);
+// How one event changes a country: soldiers gained/lost and, for a conquest, its new owner.
+public sealed record BoardChangeDto(string Country, int SoldierDelta, string? NewOwnerId = null);
+
+public sealed record GameEventDto
+{
+    public int Sequence { get; init; }
+    public int Round { get; init; }
+    public string Type { get; init; } = string.Empty;
+    public string? PlayerId { get; init; }
+    public string Text { get; init; } = string.Empty;
+    public DateTime OccurredAtUtc { get; init; }
+    public DiceRollDto? Dice { get; init; }
+
+    // Everything a screen needs to replay this event on its own copy of the board.
+    public IReadOnlyList<BoardChangeDto> Changes { get; init; } = Array.Empty<BoardChangeDto>();
+    public string? TurnPlayerId { get; init; }
+    public string? AttackFrom { get; init; }
+    public string? AttackTo { get; init; }
+    public bool EndsAttack { get; init; }
+    public string? EliminatedPlayerId { get; init; }
+    public string? FinalStatus { get; init; }
+    public IReadOnlyList<TerritoryDto>? StartingBoard { get; init; }
+    public IReadOnlyList<string>? TurnOrder { get; init; }
+}
 
 public sealed record GameSummaryDto(
     string Id,
@@ -66,6 +82,9 @@ public sealed record GameSummaryDto(
     bool IsMyTurn,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc);
+
+// Pushed to every open screen when a game changes. LastSequence is -1 when only the viewer count changed.
+public sealed record GameUpdate(string GameId, int LastSequence, int Viewers);
 
 public sealed record GameActionResult(bool Ok, string? Error, GameViewDto? Game)
 {

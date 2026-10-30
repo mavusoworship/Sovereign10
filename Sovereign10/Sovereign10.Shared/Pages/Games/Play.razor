@@ -1,5 +1,7 @@
 @page "/games/{GameId}"
+@implements IDisposable
 @inject IGameClient Games
+@inject IGameUpdates Updates
 
 <PageTitle>Sovereign 10 · War room</PageTitle>
 
@@ -7,7 +9,7 @@
 {
     <p>Loading the war room…</p>
 }
-else if (_game is null)
+else if (_game is null || _board is null)
 {
     <div class="alert alert-warning">That game does not exist. <a href="/my-games">Back to my games</a></div>
 }
@@ -16,19 +18,19 @@ else
     <div class="war-room">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <h1 class="h4 m-0">@_game.OwnerName's war</h1>
-        <span class="badge bg-secondary">Round @_game.Round</span>
+        <span class="badge bg-secondary">Round @_board.Round</span>
         <span class="badge @StatusBadge">@StatusText</span>
-        @if (_game.Status == "InProgress")
+        @if (_board.Status == "InProgress")
         {
-            <span class="badge bg-info text-dark">@(_game.IsMyTurn ? "Your turn" : $"{_game.CurrentPlayerName}'s turn")</span>
+            <span class="badge bg-info text-dark">@TurnText</span>
         }
-        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" disabled="@_busy" @onclick="RefreshAsync">Refresh</button>
+        <span class="badge bg-light text-dark border">@ViewerText</span>
     </div>
 
     @if (!_game.IsOwner)
     {
         <div class="alert alert-dark">
-            You are watching as a spectator. Only @_game.OwnerName can play turns.
+            You are watching live as a spectator. Only @_game.OwnerName can play turns.
             <a href="/new-game" class="alert-link">Start your own game</a>
         </div>
     }
@@ -36,6 +38,17 @@ else
     @if (_error is not null)
     {
         <div class="alert alert-danger">@_error</div>
+    }
+
+    @if (IsPlaying)
+    {
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2">
+            <span class="flex-grow-1"><strong>Live:</strong> @_nowPlaying</span>
+            <span class="small">@_queue.Count to go</span>
+            <button type="button" class="btn btn-sm @(_fastForward ? "btn-dark" : "btn-outline-dark")"
+                    aria-pressed="@_fastForward" @onclick="ToggleFastForward">Fast-forward</button>
+            <button type="button" class="btn btn-sm btn-outline-dark" @onclick="SkipToNow">Skip to now</button>
+        </div>
     }
 
     <div class="row g-3">
@@ -49,10 +62,20 @@ else
                                 <tr><th>Country</th><th>Held by</th><th class="text-end">Soldiers</th></tr>
                             </thead>
                             <tbody>
-                                @foreach (var t in _game.Territories.OrderByDescending(t => t.Soldiers))
+                                @foreach (var t in _board.Territories.OrderBy(t => t.Name))
                                 {
-                                    <tr class="@(t.OwnerId == _game.HumanPlayerId ? "table-primary" : "")">
-                                        <td>@t.Name</td>
+                                    <tr class="@RowClass(t)">
+                                        <td>
+                                            @t.Name
+                                            @if (t.Name == _board.AttackFrom)
+                                            {
+                                                <span class="badge bg-danger ms-1">attacking</span>
+                                            }
+                                            @if (t.Name == _board.AttackTo)
+                                            {
+                                                <span class="badge bg-warning text-dark ms-1">under attack</span>
+                                            }
+                                        </td>
                                         <td>@PlayerName(t.OwnerId)</td>
                                         <td class="text-end fw-bold">@t.Soldiers</td>
                                     </tr>
@@ -63,7 +86,7 @@ else
                 </div>
             </div>
 
-            @if (LastRoll is { Dice: { } dice })
+            @if (_lastDice is { } dice)
             {
                 <div class="card mb-3 border-warning">
                     <div class="card-body">
@@ -90,7 +113,7 @@ else
                 </div>
             }
 
-            @if (_game.IsMyTurn)
+            @if (_game.IsMyTurn && !IsPlaying && _board.Status == "InProgress")
             {
                 <div class="card mb-3 border-primary">
                     <div class="card-body">
@@ -212,6 +235,7 @@ else
             }
         </div>
 
+
         <div class="col-lg-4">
             <div class="card mb-3">
                 <div class="card-body">
@@ -220,9 +244,10 @@ else
                         @foreach (var id in _game.TurnOrder)
                         {
                             var p = _game.Players.First(x => x.Id == id);
-                            <li class="d-flex justify-content-between py-1 @(p.IsEliminated ? "text-decoration-line-through text-muted" : "") @(id == _game.CurrentPlayerId ? "fw-bold" : "")">
-                                <span>@(id == _game.CurrentPlayerId ? "▶ " : "")@p.Name @(p.IsHuman ? "(you)" : "")</span>
-                                <span>@p.CountriesHeld nations · @p.TotalSoldiers</span>
+                            var isOut = _board.Eliminated.Contains(id);
+                            <li class="d-flex justify-content-between py-1 @(isOut ? "text-decoration-line-through text-muted" : "") @(id == _board.CurrentPlayerId ? "fw-bold" : "")">
+                                <span>@(id == _board.CurrentPlayerId ? "▶ " : "")@p.Name @(p.IsHuman ? "(player)" : "")</span>
+                                <span>@_board.CountriesOf(id) nations · @_board.SoldiersOf(id)</span>
                             </li>
                         }
                     </ul>
@@ -233,7 +258,7 @@ else
                 <div class="card-body">
                     <h2 class="h5">War log</h2>
                     <div style="max-height: 520px; overflow-y: auto;">
-                        @foreach (var e in _events.AsEnumerable().Reverse().Take(80))
+                        @foreach (var e in _log.AsEnumerable().Reverse().Take(80))
                         {
                             <div class="small py-1 border-bottom @(e.Type == "npcDecision" ? "text-primary" : "")">
                                 <span class="text-muted">@($"R{e.Round}")</span> @e.Text
@@ -249,11 +274,30 @@ else
 
 @code {
     [Parameter] public string GameId { get; set; } = "";
+    [SupplyParameterFromQuery] public bool Intro { get; set; }
+
+    private const int LogSize = 150;
 
     private GameViewDto? _game;
-    private readonly List<GameEventDto> _events = new();
+    private LiveBoard? _board;
+    private readonly List<GameEventDto> _log = new();
+    private readonly Queue<GameEventDto> _queue = new();
+    private DiceRollDto? _lastDice;
+    private string? _nowPlaying;
+    private int _lastQueued;
+    private int _viewers;
+    private string? _watchingGameId;
+    private IDisposable? _subscription;
+    private CancellationTokenSource _delays = new();
+
     private bool _loading = true;
     private bool _busy;
+    private bool _playing;
+    private bool _fastForward;
+    private bool _skip;
+    private bool _fetching;
+    private bool _fetchAgain;
+    private bool _disposed;
     private string? _error;
 
     private Dictionary<string, int> _placements = new();
@@ -263,6 +307,9 @@ else
     private string? _transferTo;
     private int _transferCount = 1;
 
+    private bool IsPlaying => _playing || _queue.Count > 0;
+
+    // The action forms use the server's latest view; the board shows the live playback.
     private List<TerritoryDto> MyTerritories =>
         _game?.Territories.Where(t => t.OwnerId == _game.HumanPlayerId).OrderBy(t => t.Name).ToList() ?? new();
 
@@ -270,8 +317,6 @@ else
         _game?.Territories.Where(t => t.OwnerId != _game.HumanPlayerId).OrderBy(t => t.Soldiers).ToList() ?? new();
 
     private int RemainingToPlace => (_game?.PendingReinforcements ?? 0) - _placements.Values.Sum();
-
-    private GameEventDto? LastRoll => _events.LastOrDefault(e => e.Dice is not null);
 
     private double? AttackOdds
     {
@@ -287,14 +332,26 @@ else
 
     private string AttackLabel => AttackOdds is { } odds ? $"Attack ({Percent(odds)} to conquer)" : "Attack";
 
-    private string StatusText => _game?.Status switch
+    private string TurnText
+    {
+        get
+        {
+            if (_game is null || _board is null) return string.Empty;
+            if (_board.CurrentPlayerId == _game.HumanPlayerId && _game.IsOwner) return "Your turn";
+            return $"{PlayerName(_board.CurrentPlayerId)}'s turn";
+        }
+    }
+
+    private string ViewerText => _viewers == 1 ? "1 watching" : $"{_viewers} watching";
+
+    private string StatusText => _board?.Status switch
     {
         "Won" => "Victory!",
         "Lost" => "Defeated",
         _ => "In progress"
     };
 
-    private string StatusBadge => _game?.Status switch
+    private string StatusBadge => _board?.Status switch
     {
         "Won" => "bg-success",
         "Lost" => "bg-danger",
@@ -303,30 +360,192 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        if (_watchingGameId == GameId) return;
+
+        _subscription?.Dispose();
         _loading = true;
-        _events.Clear();
-        await RefreshAsync();
-        _loading = false;
-    }
+        _board = null;
+        _log.Clear();
+        _queue.Clear();
+        _lastDice = null;
+        _error = null;
 
-    private async Task RefreshAsync()
-    {
         _game = await Games.GetGameAsync(GameId);
-        if (_game is null) return;
+        if (_game is not null)
+        {
+            if (Intro && _game.Round <= 2)
+                await PrepareOpeningAsync();
 
-        await LoadNewEventsAsync();
-        ResetForms();
+            if (_board is null)
+            {
+                _board = LiveBoard.FromView(_game);
+                _log.AddRange(await Games.GetEventsAsync(GameId, 0));
+                _lastQueued = _game.LastSequence;
+                _lastDice = _log.LastOrDefault(e => e.Dice is not null)?.Dice;
+            }
+
+            ResetForms();
+            _viewers = Updates.ViewerCount(GameId);
+            _subscription = Updates.Watch(GameId, OnGameUpdatedAsync);
+            _watchingGameId = GameId;
+        }
+
+        _loading = false;
+        if (_queue.Count > 0) _ = PlayQueueAsync();
     }
 
-    private async Task LoadNewEventsAsync()
+    // A brand-new game: start from the opening board and watch the NPCs who move before you.
+    private async Task PrepareOpeningAsync()
     {
-        var after = _events.Count == 0 ? 0 : _events[^1].Sequence;
-        _events.AddRange(await Games.GetEventsAsync(GameId, after));
+        var history = await Games.GetEventsAsync(GameId, 0);
+        var start = history.FirstOrDefault(e => e.StartingBoard is not null);
+        if (start is null) return;
+
+        _board = LiveBoard.FromStart(start);
+        _log.Add(start);
+        foreach (var e in history.Where(e => e.Sequence > start.Sequence))
+            _queue.Enqueue(e);
+        _lastQueued = history[^1].Sequence;
+    }
+
+    private Task OnGameUpdatedAsync(GameUpdate update) => InvokeAsync(async () =>
+    {
+        if (_disposed) return;
+        _viewers = update.Viewers;
+        if (update.LastSequence > _lastQueued)
+            await FetchNewEventsAsync();
+        StateHasChanged();
+    });
+
+    private async Task FetchNewEventsAsync()
+    {
+        if (_fetching)
+        {
+            _fetchAgain = true;
+            return;
+        }
+
+        _fetching = true;
+        try
+        {
+            do
+            {
+                _fetchAgain = false;
+                var fresh = await Games.GetEventsAsync(GameId, _lastQueued);
+                foreach (var e in fresh.Where(e => e.Sequence > _lastQueued))
+                {
+                    _queue.Enqueue(e);
+                    _lastQueued = e.Sequence;
+                }
+            } while (_fetchAgain && !_disposed);
+        }
+        finally
+        {
+            _fetching = false;
+        }
+
+        if (!_playing && _queue.Count > 0)
+            _ = PlayQueueAsync();
+    }
+
+    // Plays queued events one at a time, then lines the board up with the server's saved state.
+    private async Task PlayQueueAsync()
+    {
+        if (_playing) return;
+        _playing = true;
+
+        try
+        {
+            for (var attempt = 0; attempt < 20 && !_disposed; attempt++)
+            {
+                while (!_disposed && _queue.TryDequeue(out var e))
+                {
+                    PlayEvent(e); ;
+                    StateHasChanged();
+                    if (!_skip) await PauseAsync(DelayFor(e));
+                }
+
+                if (_disposed) return;
+
+                var latest = await Games.GetGameAsync(GameId);
+                if (latest is null) return;
+
+                if (latest.LastSequence > _lastQueued)
+                {
+                    await FetchNewEventsAsync();
+                    continue;
+                }
+
+                _game = latest;
+                _board = LiveBoard.FromView(latest);
+                ResetForms();
+                return;
+            }
+        }
+        finally
+        {
+            _playing = false;
+            _skip = false;
+            _nowPlaying = null;
+            if (!_disposed) StateHasChanged();
+        }
+    }
+
+    private void PlayEvent(GameEventDto e)
+    {
+        if (_board is null) return;
+
+        _board.Apply(e);
+        if (e.Dice is not null) _lastDice = e.Dice;
+
+        _log.Add(e);
+        if (_log.Count > LogSize) _log.RemoveRange(0, _log.Count - LogSize);
+        _nowPlaying = e.Text;
+    }
+
+    // How long each kind of moment stays on screen. Fast-forward is 8x quicker.
+    private int DelayFor(GameEventDto e)
+    {
+        var ms = e.Type switch
+        {
+            "diceRolled" => 1100,
+            "countryConquered" => 1300,
+            "playerEliminated" => 1500,
+            "attackStarted" => 700,
+            "npcDecision" => 800,
+            "turnStarted" => 500,
+            "gameFinished" => 0,
+            _ => 350
+        };
+
+        if (e.PlayerId is not null && e.PlayerId == _game?.HumanPlayerId) ms /= 2;
+        return _fastForward ? Math.Max(40, ms / 8) : ms;
+    }
+
+    private async Task PauseAsync(int milliseconds)
+    {
+        if (milliseconds <= 0) return;
+        try
+        {
+            await Task.Delay(milliseconds, _delays.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void ToggleFastForward() => _fastForward = !_fastForward;
+
+    private void SkipToNow()
+    {
+        _skip = true;
+        _delays.Cancel();
+        _delays = new CancellationTokenSource();
     }
 
     private async Task Run(Func<Task<GameActionResult>> action)
     {
-        if (_busy) return;
+        if (_busy || IsPlaying) return;
         _busy = true;
         _error = null;
 
@@ -334,17 +553,22 @@ else
         {
             var result = await action();
             if (result.Ok && result.Game is not null)
-            {
                 _game = result.Game;
-            }
             else
-            {
                 _error = result.Error;
-                _game = await Games.GetGameAsync(GameId) ?? _game;
-            }
 
-            await LoadNewEventsAsync();
-            ResetForms();
+            await FetchNewEventsAsync();
+
+            if (!IsPlaying)
+            {
+                var latest = await Games.GetGameAsync(GameId);
+                if (latest is not null)
+                {
+                    _game = latest;
+                    _board = LiveBoard.FromView(latest);
+                    ResetForms();
+                }
+            }
         }
         finally
         {
@@ -373,6 +597,12 @@ else
         _placements[country] = next;
     }
 
+    private string RowClass(LiveTerritory t)
+    {
+        if (_board is not null && _board.ChangedCountries.Contains(t.Name)) return "table-warning";
+        return t.OwnerId == _game?.HumanPlayerId ? "table-primary" : string.Empty;
+    }
+
     private string PlayerName(string playerId) =>
         _game?.Players.FirstOrDefault(p => p.Id == playerId)?.Name ?? playerId;
 
@@ -384,4 +614,11 @@ else
 
     private static string Percent(double probability) =>
         ((int)Math.Round(probability * 100)).ToString() + "%";
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _subscription?.Dispose();
+        _delays.Cancel();
+    }
 }

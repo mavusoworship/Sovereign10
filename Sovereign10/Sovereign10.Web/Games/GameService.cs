@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Sovereign10.Domain.Countries;
 using Sovereign10.Domain.Gameplay;
 using Sovereign10.Domain.Npc;
+using Sovereign10.Web.Live;
 
 namespace Sovereign10.Web.Games;
 
@@ -45,15 +46,17 @@ public sealed class GameService
     private readonly IDiceRoller _dice;
     private readonly NpcTurnRunner _npcs;
     private readonly GameLocks _locks;
+    private readonly GameNotifier _notifier;
 
     public GameService(IGameRepository games, ICountryRepository countries, IDiceRoller dice,
-        NpcTurnRunner npcs, GameLocks locks)
+        NpcTurnRunner npcs, GameLocks locks, GameNotifier notifier)
     {
         _games = games;
         _countries = countries;
         _dice = dice;
         _npcs = npcs;
         _locks = locks;
+        _notifier = notifier;
     }
 
     public async Task<GameSnapshot> CreateAsync(string userId, string userName, string country, CancellationToken ct = default)
@@ -73,6 +76,7 @@ public sealed class GameService
         await _games.CreateAsync(game.ToSnapshot(), game.UncommittedEvents, ct);
         game.MarkEventsCommitted();
 
+        _notifier.Publish(game.Id, game.LastSequence);
         return game.ToSnapshot();
     }
 
@@ -119,10 +123,12 @@ public sealed class GameService
     public Task<GameSnapshot> EndTurnAsync(string gameId, string userId, CancellationToken ct = default) =>
         ExecuteAsync(gameId, userId, (game, me) => game.EndTurn(me), ct);
 
-    // Lock → load → check owner → apply the move → let NPCs play → save (with version check).
+    // Lock → load → check owner → apply the move → let NPCs play → save (with version check) → notify.
     private async Task<GameSnapshot> ExecuteAsync(string gameId, string userId, Action<Game, string> action,
         CancellationToken ct)
     {
+        GameSnapshot result;
+
         using (await _locks.AcquireAsync(gameId, ct))
         {
             var stored = await _games.GetAsync(gameId, ct) ?? throw new GameNotFoundException();
@@ -135,8 +141,11 @@ public sealed class GameService
 
             await _games.SaveAsync(game.ToSnapshot(), game.UncommittedEvents, stored.Version, ct);
             game.MarkEventsCommitted();
-
-            return game.ToSnapshot();
+            result = game.ToSnapshot();
         }
+
+        // Tell every open screen (owner and spectators) that the game moved on.
+        _notifier.Publish(gameId, result.LastSequence);
+        return result;
     }
 }

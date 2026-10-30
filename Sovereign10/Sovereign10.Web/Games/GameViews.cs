@@ -21,9 +21,7 @@ public static class GameViews
                 held.Count, held.Sum(t => t.Soldiers));
         }).ToList();
 
-        var territories = s.Territories
-            .Select(t => new TerritoryDto(t.Name, t.SoldierValue, t.OwnerId, t.Soldiers))
-            .ToList();
+        var territories = s.Territories.Select(t => TerritoryOf(t)).ToList();
 
         ActiveAttackDto? attack = null;
         if (s.ActiveAttack is { } a)
@@ -44,25 +42,57 @@ public static class GameViews
     {
         string Name(string id) => names.TryGetValue(id, out var name) ? name : id;
 
-        DiceRollDto? dice = null;
-        if (gameEvent is DiceRolled rolled)
+        var dto = new GameEventDto
         {
-            var r = rolled.Result;
-            dice = new DiceRollDto(rolled.From, rolled.To,
-                r.Pairs.Select(p => p.AttackerRoll).ToList(),
-                r.Pairs.Select(p => p.DefenderRoll).ToList(),
-                r.AttackerLosses, r.DefenderLosses, r.AttackerRemaining, r.DefenderRemaining,
-                r.Conquered, r.AttackFailed);
-        }
+            Sequence = gameEvent.Sequence,
+            Round = gameEvent.Round,
+            Type = GameEventSerializer.SerializeWithType(gameEvent).Type,
+            PlayerId = PlayerIdOf(gameEvent),
+            Text = GameEventDescriber.Describe(gameEvent, Name),
+            OccurredAtUtc = gameEvent.OccurredAtUtc
+        };
 
-        return new GameEventDto(
-            gameEvent.Sequence,
-            gameEvent.Round,
-            GameEventSerializer.SerializeWithType(gameEvent).Type,
-            PlayerIdOf(gameEvent),
-            GameEventDescriber.Describe(gameEvent, Name),
-            gameEvent.OccurredAtUtc,
-            dice);
+        // Describe how this event changes the board, so any screen can replay it.
+        return gameEvent switch
+        {
+            GameStarted e => dto with
+            {
+                StartingBoard = e.Board.Select(t => TerritoryOf(t)).ToList(),
+                TurnOrder = e.TurnOrder.ToList(),
+                TurnPlayerId = e.TurnOrder.FirstOrDefault()
+            },
+            TurnStarted e => dto with { TurnPlayerId = e.PlayerId, EndsAttack = true },
+            ReinforcementsPlaced e => dto with
+            {
+                Changes = e.Placements.Select(p => new BoardChangeDto(p.Key, p.Value)).ToList()
+            },
+            SoldiersTransferred e => dto with
+            {
+                Changes = new[] { new BoardChangeDto(e.From, -e.Count), new BoardChangeDto(e.To, e.Count) }
+            },
+            AttackStarted e => dto with { AttackFrom = e.From, AttackTo = e.To },
+            DiceRolled e => dto with
+            {
+                Dice = DiceOf(e),
+                AttackFrom = e.From,
+                AttackTo = e.To,
+                Changes = new[]
+                {
+                    new BoardChangeDto(e.From, -e.Result.AttackerLosses),
+                    new BoardChangeDto(e.To, -e.Result.DefenderLosses)
+                }
+            },
+            CountryConquered e => dto with
+            {
+                EndsAttack = true,
+                Changes = new[] { new BoardChangeDto(e.Country, e.BonusSoldiers, e.PlayerId) }
+            },
+            AttackFailed => dto with { EndsAttack = true },
+            AttackStopped => dto with { EndsAttack = true },
+            PlayerEliminated e => dto with { EliminatedPlayerId = e.PlayerId },
+            GameFinished e => dto with { FinalStatus = e.Status.ToString(), EndsAttack = true },
+            _ => dto
+        };
     }
 
     public static GameSummaryDto ToDto(GameSummary g, string? viewerUserId) => new(
@@ -72,6 +102,19 @@ public static class GameViews
 
     public static IReadOnlyDictionary<string, string> NamesOf(GameSnapshot s) =>
         s.Players.ToDictionary(p => p.Id, p => p.Name);
+
+    private static TerritoryDto TerritoryOf(TerritorySnapshot t) =>
+        new(t.Name, t.SoldierValue, t.OwnerId, t.Soldiers);
+
+    private static DiceRollDto DiceOf(DiceRolled rolled)
+    {
+        var r = rolled.Result;
+        return new DiceRollDto(rolled.From, rolled.To,
+            r.Pairs.Select(p => p.AttackerRoll).ToList(),
+            r.Pairs.Select(p => p.DefenderRoll).ToList(),
+            r.AttackerLosses, r.DefenderLosses, r.AttackerRemaining, r.DefenderRemaining,
+            r.Conquered, r.AttackFailed);
+    }
 
     private static string? PlayerIdOf(GameEvent gameEvent) => gameEvent switch
     {
