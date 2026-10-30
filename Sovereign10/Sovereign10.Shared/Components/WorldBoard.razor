@@ -55,6 +55,13 @@
                 <circle r="@radius" fill="@faction.Color" class="token-disc"></circle>
                 <text class="token-count" y="10" fill="@faction.TextColor">@t.Soldiers</text>
 
+                @if (Board.LastDeltas.TryGetValue(t.Name, out var delta) && delta != 0)
+                {
+                    <g @key="@($"{Board.Version}-{t.Name}")">
+                        <text class="@(delta > 0 ? "float-delta gain" : "float-delta loss")"
+                              y="@(-(radius + 14))">@(delta > 0 ? $"+{delta}" : delta.ToString())</text>
+                    </g>
+                }
                 @if (t.OwnerId == HumanPlayerId)
                 {
                     <path class="token-crown" transform="translate(-17 -58)"
@@ -198,6 +205,7 @@
         var classes = new List<string> { "token" };
         if (t.OwnerId == HumanPlayerId) classes.Add("mine");
         if (Board.ChangedCountries.Contains(t.Name)) classes.Add("changed");
+        if (t.Name == Board.LastConquest) classes.Add("conquered");
         if (t.Name == (Board.AttackFrom ?? SelectedFrom)) classes.Add("attacking");
         if (t.Name == (Board.AttackTo ?? SelectedTo)) classes.Add("defending");
         if (Interactive) classes.Add("clickable");

@@ -1,95 +1,102 @@
 @page "/my-games"
 @inject IGameClient Games
 
-<PageTitle>My games · Sovereign 10</PageTitle>
+<PageTitle>My wars · Sovereign 10</PageTitle>
 
-<div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+<div class="page-head d-flex flex-wrap align-items-end gap-3">
     <div>
-        <h1 class="h3 mb-0">My games</h1>
-        <p class="text-muted mb-0">Run several wars at once and continue whichever you like.</p>
+        <h1 class="page-title">My wars</h1>
+        <p class="hint m-0">Run several wars at once and continue whichever you like.</p>
     </div>
-    <a href="/new-game" class="btn btn-primary ms-auto">+ New game</a>
+    <a href="/new-game" class="btn-game btn-gold ms-auto">+ New war</a>
 </div>
 
 <AuthorizeView>
     <NotAuthorized>
-        <div class="alert alert-info">
-            Please <a href="/login?returnUrl=%2Fmy-games">log in</a> to see your games.
-        </div>
+        <div class="panel"><p class="m-0"><a href="/login?returnUrl=%2Fmy-games">Log in</a> to see your wars.</p></div>
     </NotAuthorized>
     <Authorized>
-        <div class="card">
-            <div class="card-body">
-                <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
-                    <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter by status">
-                        @foreach (var option in StatusOptions)
-                        {
-                            <button type="button"
-                                    class="btn btn-sm @(option.Value == _status ? "btn-dark" : "btn-outline-dark")"
-                                    @onclick="() => PickStatusAsync(option.Value)">
-                                @option.Label
-                            </button>
-                        }
-                    </div>
-                    <div class="ms-auto" style="min-width: 240px;">
-                        <label for="search" class="form-label small mb-1">Search by starting country</label>
-                        <input id="search" class="form-control form-control-sm" placeholder="Search"
-                               @bind="_search" @bind:event="oninput" @bind:after="LoadAsync" />
-                    </div>
-                </div>
-
-                @if (_games is null)
-                {
-                    <p>Loading…</p>
-                }
-                else if (_games.Count == 0)
-                {
-                    <p class="text-muted mb-0">No games yet. <a href="/new-game">Start your first war.</a></p>
-                }
-                else
-                {
-                    <div class="table-responsive">
-                        <table class="table align-middle mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Started with</th>
-                                    <th>Round</th>
-                                    <th>Nations held</th>
-                                    <th>Status</th>
-                                    <th>Last played</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var g in _games)
-                                {
-                                    <tr>
-                                        <td class="fw-semibold">@g.StartingCountry</td>
-                                        <td>@g.Round</td>
-                                        <td>@g.CountriesHeld / 10</td>
-                                        <td><span class="badge @StatusBadge(g.Status)">@StatusLabel(g)</span></td>
-                                        <td class="small text-muted">@g.UpdatedAtUtc.ToLocalTime().ToString("g")</td>
-                                        <td class="text-end">
-                                            <a class="btn btn-sm btn-dark" href="/games/@g.Id">
-                                                @(g.Status == "InProgress" ? "Continue" : "View")
-                                            </a>
-                                            @if (_confirmDelete == g.Id)
-                                            {
-                                                <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(g.Id)">Confirm</button>
-                                                <button type="button" class="btn btn-sm btn-link" @onclick="() => _confirmDelete = null">Cancel</button>
-                                            }
-                                            else
-                                            {
-                                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => _confirmDelete = g.Id">Delete</button>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
+        @if (_all is not null && _all.Count > 0)
+        {
+            <div class="stats-strip">
+                <div class="panel stat-card"><div class="stat-value">@_all.Count</div><div class="stat-label">WARS STARTED</div></div>
+                <div class="panel stat-card"><div class="stat-value">@InProgress</div><div class="stat-label">IN PROGRESS</div></div>
+                <div class="panel stat-card"><div class="stat-value">@Won</div><div class="stat-label">WON</div></div>
+                <div class="panel stat-card"><div class="stat-value">@Lost</div><div class="stat-label">LOST</div></div>
+                <div class="panel stat-card"><div class="stat-value">@WinRate</div><div class="stat-label">WIN RATE</div></div>
+                <div class="panel stat-card"><div class="stat-value">@BestNations<span style="font-size: 16px;">/10</span></div><div class="stat-label">MOST NATIONS HELD</div></div>
             </div>
+        }
+
+        <div class="panel">
+            <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+                <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+                    @foreach (var option in StatusOptions)
+                    {
+                        <button type="button" class="pill pill-btn filter" aria-pressed="@(option.Value == _status ? "true" : "false")"
+                                @onclick="() => PickStatusAsync(option.Value)">
+                            @option.Label
+                        </button>
+                    }
+                </div>
+                <div class="ms-auto" style="min-width: 240px;">
+                    <label for="search" class="form-label mb-1">Search by nation</label>
+                    <input id="search" class="form-control" placeholder="Search"
+                           @bind="_search" @bind:event="oninput" @bind:after="LoadAsync" />
+                </div>
+            </div>
+
+            @if (_games is null)
+            {
+                <p class="m-0">Loading…</p>
+            }
+            else if (_games.Count == 0)
+            {
+                <p class="m-0">No wars here yet. <a href="/new-game">Start one.</a></p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="table-game">
+                        <thead>
+                            <tr>
+                                <th>Started as</th>
+                                <th class="num">Round</th>
+                                <th class="num">Nations</th>
+                                <th>Status</th>
+                                <th>Last played</th>
+                                <th><span class="visually-hidden">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var g in _games)
+                            {
+                                <tr>
+                                    <td class="fw-bold">@g.StartingCountry</td>
+                                    <td class="num">@g.Round</td>
+                                    <td class="num">@g.CountriesHeld / 10</td>
+                                    <td><span class="@StatusClass(g)">@StatusLabel(g)</span></td>
+                                    <td class="small">@g.UpdatedAtUtc.ToLocalTime().ToString("g")</td>
+                                    <td class="num text-nowrap">
+                                        <a class="btn-game btn-sm @(g.IsMyTurn ? "btn-gold" : "btn-white")" href="/games/@g.Id">
+                                            @(g.Status == "InProgress" ? "Continue" : "View")
+                                        </a>
+                                        @if (_confirmDelete == g.Id)
+                                        {
+                                            <button type="button" class="btn-game btn-sm btn-red" @onclick="() => DeleteAsync(g.Id)">Confirm</button>
+                                            <button type="button" class="btn-game btn-sm btn-white" @onclick="() => _confirmDelete = null">Cancel</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn-game btn-sm btn-white" @onclick="() => _confirmDelete = g.Id">Delete</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </div>
     </Authorized>
 </AuthorizeView>
@@ -104,11 +111,23 @@
     };
 
     private IReadOnlyList<GameSummaryDto>? _games;
+    private IReadOnlyList<GameSummaryDto>? _all;
     private string? _status;
     private string _search = "";
     private string? _confirmDelete;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    private int InProgress => _all?.Count(g => g.Status == "InProgress") ?? 0;
+    private int Won => _all?.Count(g => g.Status == "Won") ?? 0;
+    private int Lost => _all?.Count(g => g.Status == "Lost") ?? 0;
+    private int BestNations => _all?.Select(g => g.CountriesHeld).DefaultIfEmpty(0).Max() ?? 0;
+
+    private string WinRate => Won + Lost == 0 ? "–" : $"{(int)Math.Round(100.0 * Won / (Won + Lost))}%";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = await Games.GetMyGamesAsync(null, null);
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -125,14 +144,15 @@
     {
         await Games.DeleteGameAsync(gameId);
         _confirmDelete = null;
+        _all = await Games.GetMyGamesAsync(null, null);
         await LoadAsync();
     }
 
-    private static string StatusBadge(string status) => status switch
+    private static string StatusClass(GameSummaryDto g) => g.Status switch
     {
-        "Won" => "bg-success",
-        "Lost" => "bg-danger",
-        _ => "bg-primary"
+        "Won" => "pill pill-green",
+        "Lost" => "pill pill-red",
+        _ => g.IsMyTurn ? "pill pill-gold" : "pill"
     };
 
     private static string StatusLabel(GameSummaryDto g) => g.Status switch

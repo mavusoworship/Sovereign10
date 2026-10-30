@@ -430,3 +430,205 @@ a:hover { color: #1E3A8A; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ==========================================================
+   Phase 8B · motion
+   ========================================================== */
+
+.pill-btn { cursor: pointer; color: var(--s10-ink); }
+.pill-btn[aria-pressed="false"] { background: #E2E6F0; color: var(--s10-muted); }
+.pill-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--s10-ink); }
+
+/* Dice tumbling before they land */
+.die.rolling { animation: s10-tumble 0.28s linear infinite; }
+.die.defender.rolling { animation-direction: reverse; }
+.battle.shaking { animation: s10-shake 0.35s ease-in-out infinite; }
+
+/* Floating +N / −N above a token when its soldiers change */
+.token .float-delta {
+    font-family: var(--s10-display);
+    font-size: 26px;
+    text-anchor: middle;
+    stroke: var(--s10-ink);
+    stroke-width: 5px;
+    paint-order: stroke;
+    animation: s10-float 1.4s ease-out forwards;
+}
+.token .float-delta.gain { fill: #6CF0A6; }
+.token .float-delta.loss { fill: #FF8A8E; }
+
+/* A freshly conquered country flashes and bursts */
+.token.conquered .token-ring {
+    fill: var(--s10-gold);
+    animation: s10-burst 0.9s ease-out;
+    transform-origin: center;
+    transform-box: fill-box;
+}
+.token.conquered .token-disc { animation: s10-pop 0.7s ease; transform-origin: center; transform-box: fill-box; }
+
+/* Victory / defeat overlay */
+.finale-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(11, 18, 38, 0.72);
+    animation: s10-fade 0.3s ease;
+}
+.finale {
+    position: relative;
+    z-index: 2;
+    max-width: 520px;
+    width: 100%;
+    text-align: center;
+    padding: 28px 22px;
+    animation: s10-rise 0.5s cubic-bezier(.2, 1.4, .4, 1);
+}
+.finale.won { background: #FFF6D6; }
+.finale.lost { background: #FFE9EA; }
+.finale-title { font-size: 40px; margin: 6px 0 10px; }
+.finale.won .finale-title { color: #A06A00; }
+.finale.lost .finale-title { color: #A1262B; }
+.finale-crown path { fill: var(--s10-gold); stroke: var(--s10-ink); stroke-width: 2; stroke-linejoin: round; }
+.finale.lost .finale-crown { transform: rotate(160deg); opacity: 0.6; }
+
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.confetti span {
+    position: absolute;
+    top: -20px;
+    width: 12px;
+    height: 18px;
+    border: 2px solid var(--s10-ink);
+    border-radius: 3px;
+    animation-name: s10-confetti;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+@keyframes s10-tumble {
+    0% { transform: rotate(0deg) translateY(0); }
+    25% { transform: rotate(90deg) translateY(-6px); }
+    50% { transform: rotate(180deg) translateY(0); }
+    75% { transform: rotate(270deg) translateY(-6px); }
+    100% { transform: rotate(360deg) translateY(0); }
+}
+@keyframes s10-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes s10-float { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-34px); } }
+@keyframes s10-burst { 0% { transform: scale(1); } 35% { transform: scale(1.6); opacity: 0.85; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes s10-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes s10-rise { from { opacity: 0; transform: translateY(30px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes s10-confetti { 0% { transform: translateY(0) rotate(0deg); } 100% { transform: translateY(110vh) rotate(720deg); } }
+
+/* ==========================================================
+   Phase 8C · pages
+   ========================================================== */
+
+/* Toggle pills: off = grey. Filter pills: selected = dark. */
+.pill-btn.toggle[aria-pressed="false"] { background: #E2E6F0; color: var(--s10-muted); }
+.pill-btn.filter[aria-pressed="true"] { background: var(--s10-ink); color: #fff; box-shadow: 0 3px 0 var(--s10-ink-deep); }
+
+.page-head { margin-bottom: 20px; }
+.page-title { font-size: 40px; margin: 0 0 4px; }
+.section-title { font-size: 30px; margin: 0 0 14px; }
+
+/* Home hero */
+.hero { display: grid; gap: 24px; align-items: center; padding: 28px; background: #FFF6D6; }
+@media (min-width: 992px) { .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
+.eyebrow { display: inline-block; margin-bottom: 8px; font-size: 13px; font-weight: 900; letter-spacing: 0.12em; color: var(--s10-muted); }
+.hero-title { font-size: clamp(42px, 7vw, 72px); line-height: 0.98; margin: 0 0 14px; }
+.hero-lead { font-size: 18px; max-width: 540px; margin-bottom: 20px; }
+.hero-map svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 4px solid var(--s10-ink);
+    border-radius: 26px;
+    box-shadow: 0 7px 0 var(--s10-ink);
+    transform: rotate(1.2deg);
+}
+.hero-token-count { font-family: var(--s10-display); font-size: 30px; }
+
+/* Live wars */
+.live-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.live-card { margin-bottom: 0; }
+.progress-track { height: 14px; border: 3px solid var(--s10-ink); border-radius: 999px; background: #E2E6F0; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--s10-gold); }
+
+/* How to play */
+.steps { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.step { position: relative; padding-top: 34px; margin-bottom: 0; }
+.step-number {
+    position: absolute;
+    top: -18px;
+    left: 18px;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 4px solid var(--s10-ink);
+    border-radius: 999px;
+    background: var(--s10-gold);
+    font-family: var(--s10-display);
+    font-size: 22px;
+}
+.step-title { font-size: 22px; margin: 0 0 6px; }
+
+/* Nation picker */
+.picker { display: grid; gap: 22px; }
+@media (min-width: 992px) { .picker { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } }
+.picker-summary { position: sticky; top: 96px; }
+.army { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.army-soldier {
+    width: 22px;
+    height: 30px;
+    border: 3px solid #fff;
+    border-radius: 10px 10px 4px 4px;
+    background: var(--s10-gold);
+}
+
+/* Game tables */
+.table-scroll { max-height: 520px; overflow: auto; border: 3px solid var(--s10-ink); border-radius: 16px; }
+.table-game { width: 100%; border-collapse: collapse; }
+.table-game th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 10px 12px;
+    background: var(--s10-ink);
+    color: #fff;
+    font-family: var(--s10-display);
+    font-weight: 400;
+    font-size: 16px;
+    text-align: left;
+}
+.table-game td { padding: 8px 12px; border-top: 2px solid #E2E6F0; vertical-align: middle; }
+.table-game tr:hover td { background: #F3FAFF; }
+.table-game tr.selected td { background: #FFF2C2; }
+.table-game .num { text-align: right; }
+.soldier-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 3px solid var(--s10-ink);
+    border-radius: 999px;
+    background: var(--s10-gold);
+    font-family: var(--s10-display);
+    font-size: 17px;
+}
+
+/* My wars stats */
+.stats-strip { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 22px; }
+.stat-card { margin-bottom: 0; text-align: center; padding: 14px 10px; }
+
+/* Log in / sign up */
+.auth-wrap { display: flex; justify-content: center; padding-top: 12px; }
+.auth-card { width: 100%; max-width: 440px; padding: 28px; text-align: left; }
+.auth-crown { display: block; margin: 0 auto 6px; }
+.auth-crown path { fill: var(--s10-gold); stroke: var(--s10-ink); stroke-width: 2; stroke-linejoin: round; }
+.auth-title { font-size: 30px; text-align: center; margin-bottom: 18px; }

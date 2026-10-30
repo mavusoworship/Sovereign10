@@ -2,124 +2,123 @@
 @inject IGameClient Games
 @inject NavigationManager Nav
 
-<PageTitle>New game · Sovereign 10</PageTitle>
+<PageTitle>New war · Sovereign 10</PageTitle>
 
-<h1 class="h3">Choose your country</h1>
-<p class="text-muted">
-    Starting soldiers come from real 2026 population figures (Worldometers).
-    The other 9 nations are drawn at random and led by AI generals.
-</p>
+<div class="page-head">
+    <h1 class="page-title">Choose your nation</h1>
+    <p class="hint m-0">
+        Starting soldiers come from real 2026 population figures (Worldometers).
+        Nine rival nations are drawn at random and led by AI generals.
+    </p>
+</div>
 
 <AuthorizeView>
     <NotAuthorized>
-        <div class="alert alert-info">
-            Please <a href="/login?returnUrl=%2Fnew-game">log in</a> or
-            <a href="/register?returnUrl=%2Fnew-game">sign up</a> to start a game.
+        <div class="panel">
+            <p class="m-0">
+                <a href="/login?returnUrl=%2Fnew-game">Log in</a> or
+                <a href="/register?returnUrl=%2Fnew-game">sign up</a> to start a war.
+            </p>
         </div>
     </NotAuthorized>
     <Authorized>
-        <div class="row g-3">
-            <div class="col-lg-8">
-                <div class="card">
-                    <div class="card-body">
-                        <div class="row g-2 align-items-end mb-3">
-                            <div class="col-sm-6">
-                                <label for="search" class="form-label">Search countries</label>
-                                <input id="search" class="form-control" placeholder="e.g. South Africa"
-                                       @bind="_search" @bind:event="oninput" @bind:after="SearchAsync" />
-                            </div>
-                            <div class="col-sm-6">
-                                <label for="sort" class="form-label">Sort by</label>
-                                <select id="sort" class="form-select" @bind="_sort" @bind:after="SearchAsync">
-                                    <option value="Name">Name (A–Z)</option>
-                                    <option value="Population">Population (largest first)</option>
-                                    <option value="Soldiers">Soldiers (most first)</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter by army size">
-                            @foreach (var band in Bands)
-                            {
-                                <button type="button"
-                                        class="btn btn-sm @(band.Label == _band ? "btn-dark" : "btn-outline-dark")"
-                                        @onclick="() => PickBandAsync(band)">
-                                    @band.Label
-                                </button>
-                            }
-                        </div>
-
-                        @if (_countries is null)
-                        {
-                            <p>Loading countries…</p>
-                        }
-                        else if (_countries.Count == 0)
-                        {
-                            <p class="text-muted">No countries match your search.</p>
-                        }
-                        else
-                        {
-                            <p class="small text-muted mb-2">@_countries.Count countries</p>
-                            <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
-                                <table class="table table-sm table-hover align-middle mb-0">
-                                    <thead class="table-light" style="position: sticky; top: 0;">
-                                        <tr>
-                                            <th>Country</th>
-                                            <th class="text-end">Population</th>
-                                            <th class="text-end">Soldiers</th>
-                                            <th></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var c in _countries)
-                                        {
-                                            <tr class="@(c.Name == _selected?.Name ? "table-primary" : "")">
-                                                <td>@c.Name</td>
-                                                <td class="text-end">@c.Population.ToString("N0")</td>
-                                                <td class="text-end fw-bold">@c.Soldiers</td>
-                                                <td class="text-end">
-                                                    <button type="button" class="btn btn-sm btn-outline-primary"
-                                                            @onclick="() => _selected = c">
-                                                        @(c.Name == _selected?.Name ? "Selected" : "Choose")
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
+        <div class="picker">
+            <div class="panel picker-list">
+                <div class="row g-2 align-items-end mb-3">
+                    <div class="col-sm-7">
+                        <label for="search" class="form-label">Search nations</label>
+                        <input id="search" class="form-control" placeholder="e.g. South Africa"
+                               @bind="_search" @bind:event="oninput" @bind:after="SearchAsync" />
+                    </div>
+                    <div class="col-sm-5">
+                        <label for="sort" class="form-label">Sort by</label>
+                        <select id="sort" class="form-select" @bind="_sort" @bind:after="SearchAsync">
+                            <option value="Name">Name (A–Z)</option>
+                            <option value="Population">Population</option>
+                            <option value="Soldiers">Soldiers</option>
+                        </select>
                     </div>
                 </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter by army size">
+                    @foreach (var band in Bands)
+                    {
+                        <button type="button" class="pill pill-btn filter" aria-pressed="@(band.Label == _band ? "true" : "false")"
+                                @onclick="() => PickBandAsync(band)">
+                            @band.Label
+                        </button>
+                    }
+                </div>
+
+                @if (_countries is null)
+                {
+                    <p class="m-0">Loading nations…</p>
+                }
+                else if (_countries.Count == 0)
+                {
+                    <p class="m-0">No nations match your search.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="table-game">
+                            <thead>
+                                <tr>
+                                    <th>Nation</th>
+                                    <th class="num">Population</th>
+                                    <th class="num">Soldiers</th>
+                                    <th><span class="visually-hidden">Choose</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in _countries)
+                                {
+                                    <tr class="@(c.Name == _selected?.Name ? "selected" : "")">
+                                        <td class="fw-bold">@c.Name</td>
+                                        <td class="num">@c.Population.ToString("N0")</td>
+                                        <td class="num"><span class="soldier-badge">@c.Soldiers</span></td>
+                                        <td class="num">
+                                            <button type="button" class="btn-game btn-sm @(c.Name == _selected?.Name ? "btn-gold" : "btn-white")"
+                                                    @onclick="() => _selected = c">
+                                                @(c.Name == _selected?.Name ? "Chosen" : "Choose")
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="hint mt-2 mb-0">@_countries.Count nations</p>
+                }
             </div>
 
-            <div class="col-lg-4">
-                <div class="card border-primary">
-                    <div class="card-body">
-                        <h2 class="h5">Your pick</h2>
-                        @if (_selected is null)
-                        {
-                            <p class="text-muted mb-0">Choose a country from the list.</p>
-                        }
-                        else
-                        {
-                            <div>
-                            <p class="fs-4 fw-bold mb-1">@_selected.Name</p>
-                            <p class="mb-3">
-                                @_selected.Population.ToString("N0") people →
-                                <strong>@_selected.Soldiers</strong> starting soldiers
-                            </p>
-                            @if (_error is not null)
+            <div class="panel panel-dark picker-summary">
+                <h2 class="panel-title">Your pick</h2>
+                @if (_selected is null)
+                {
+                    <p class="m-0">Choose a nation from the list.</p>
+                }
+                else
+                {
+                    <div>
+                        <div class="display" style="font-size: 34px; color: #fff;">@_selected.Name</div>
+                        <p class="mb-2">@_selected.Population.ToString("N0") people</p>
+                        <div class="army" aria-label="@($"{_selected.Soldiers} starting soldiers")">
+                            @for (var i = 0; i < _selected.Soldiers; i++)
                             {
-                                <div class="alert alert-danger py-2">@_error</div>
+                                <span class="army-soldier"></span>
                             }
-                            <button type="button" class="btn btn-primary w-100" disabled="@_starting" @onclick="StartAsync">
-                                @(_starting ? "Preparing the world…" : "Start game")
-                            </button>
-                            </div>
+                        </div>
+                        <p class="fw-bold">@_selected.Soldiers starting soldiers</p>
+                        @if (_error is not null)
+                        {
+                            <div class="alert alert-danger py-2 fw-bold">@_error</div>
                         }
+                        <button type="button" class="btn-game btn-gold btn-xl btn-block" disabled="@_starting" @onclick="StartAsync">
+                            @(_starting ? "Preparing the world…" : "Start war")
+                        </button>
                     </div>
-                </div>
+                }
             </div>
         </div>
     </Authorized>

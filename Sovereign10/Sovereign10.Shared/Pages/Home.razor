@@ -1,14 +1,155 @@
-﻿@page "/"
-@using Sovereign10.Shared.Services
-@inject IFormFactor FormFactor
+@page "/"
+@using System.Globalization
+@inject IGameClient Games
+@inject NavigationManager Nav
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Sovereign 10 · Ten nations. One sovereign.</PageTitle>
 
-<h1>Hello, world!</h1>
+<HeadContent>
+    <meta name="description" content="A single-player geopolitics strategy game: pick a real country, face nine AI generals and conquer the world. Watch any war live." />
+    <meta property="og:title" content="Sovereign 10 · Ten nations. One sovereign." />
+    <meta property="og:description" content="Pick a real country, face nine AI generals who play to win, and conquer the world. Every battle is live." />
+    <meta property="og:image" content="@($"{Nav.BaseUri}_content/Sovereign10.Shared/og-card.png")" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+</HeadContent>
 
-Welcome to your new app running on <em>@factor</em> using <em>@platform</em>.
+<section class="panel hero">
+    <div class="hero-text">
+        <span class="eyebrow">SINGLE-PLAYER GEOPOLITICS</span>
+        <h1 class="hero-title">Ten nations.<br />One sovereign.</h1>
+        <p class="hero-lead">
+            Pick a real country, face nine AI generals who play to win, and roll your way to
+            world domination. Every battle plays out live, and anyone with your link can watch.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <AuthorizeView>
+                <Authorized>
+                    <a class="btn-game btn-gold btn-xl" href="/new-game">Start a war</a>
+                    <a class="btn-game btn-white" href="/my-games">My games</a>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn-game btn-gold btn-xl" href="/register?returnUrl=%2Fnew-game">Play free</a>
+                    <a class="btn-game btn-white" href="/login">Log in</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <div class="hero-map" aria-hidden="true">
+        <svg viewBox="0 0 @WorldMapData.Width @WorldMapData.Height">
+            <rect width="@WorldMapData.Width" height="@WorldMapData.Height" rx="26" fill="#39B8EC"></rect>
+            @foreach (var land in WorldMapData.Land)
+            {
+                <path d="@land" fill="#FFE7A8" stroke="#F0B94F" stroke-width="3" stroke-linejoin="round"></path>
+            }
+            @foreach (var token in HeroTokens)
+            {
+                var (x, y) = WorldMapData.Places[token.Country];
+                <g transform="translate(@F(x) @F(y))">
+                    <circle r="34" fill="#FFFFFF"></circle>
+                    <circle r="28" fill="@token.Color" stroke="#1E2A4A" stroke-width="4"></circle>
+                    <text y="10" text-anchor="middle" fill="@token.Text" class="hero-token-count">@token.Soldiers</text>
+                </g>
+            }
+        </svg>
+    </div>
+</section>
+
+<section class="mb-4">
+    <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <h2 class="section-title m-0">Live wars</h2>
+        <span class="hint">Click any war to watch it unfold in real time.</span>
+    </div>
+
+    @if (_live is null)
+    {
+        <div class="panel"><p class="m-0">Scanning the globe…</p></div>
+    }
+    else if (_live.Count == 0)
+    {
+        <div class="panel"><p class="m-0">No wars are raging right now. <a href="/new-game">Start the first one.</a></p></div>
+    }
+    else
+    {
+        <div class="live-grid">
+            @foreach (var g in _live)
+            {
+                <div class="panel live-card">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="pill pill-dark">Round @g.Round</span>
+                        <span class="small fw-bold text-muted">@Ago(g.UpdatedAtUtc)</span>
+                    </div>
+                    <div class="display" style="font-size: 22px;">@g.OwnerName</div>
+                    <div class="hint mb-2">started as @g.StartingCountry</div>
+                    <div class="progress-track" role="img" aria-label="@($"{g.CountriesHeld} of 10 nations held")">
+                        <div class="progress-fill" style="@ProgressStyle(g.CountriesHeld)"></div>
+                    </div>
+                    <div class="small fw-bold mt-1">@g.CountriesHeld / 10 nations · @g.CurrentPlayerName's turn</div>
+                    <a class="btn-game btn-white btn-sm btn-block mt-3" href="/games/@g.Id">Watch live</a>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+<section class="mb-4">
+    <h2 class="section-title">How to play</h2>
+    <div class="steps">
+        <div class="panel step">
+            <span class="step-number">1</span>
+            <h3 class="step-title">Choose a nation</h3>
+            <p class="m-0">Your soldiers come from its real population: up to 9 for the giants.</p>
+        </div>
+        <div class="panel step">
+            <span class="step-number">2</span>
+            <h3 class="step-title">Reinforce</h3>
+            <p class="m-0">From round 2 you get 2 new soldiers for every country you hold.</p>
+        </div>
+        <div class="panel step">
+            <span class="step-number">3</span>
+            <h3 class="step-title">Attack</h3>
+            <p class="m-0">One die per soldier, die against die. Higher roll wins; ties change nothing.</p>
+        </div>
+        <div class="panel step">
+            <span class="step-number">4</span>
+            <h3 class="step-title">Rule all 10</h3>
+            <p class="m-0">Conquer every nation before the nine AI generals conquer you.</p>
+        </div>
+    </div>
+</section>
 
 @code {
-    private string factor => FormFactor.GetFormFactor();
-    private string platform => FormFactor.GetPlatform();
+    private sealed record HeroToken(string Country, string Color, string Text, int Soldiers);
+
+    private static readonly HeroToken[] HeroTokens =
+    {
+        new("United States", "#2563EB", "#FFFFFF", 9),
+        new("Brazil", "#12A05C", "#FFFFFF", 9),
+        new("Germany", "#8B5CF6", "#FFFFFF", 6),
+        new("India", "#F06A00", "#FFFFFF", 9),
+        new("Japan", "#E5484D", "#FFFFFF", 7),
+        new("South Africa", "#FFC531", "#1E2A4A", 8)
+    };
+
+    private IReadOnlyList<GameSummaryDto>? _live;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _live = await Games.GetLiveGamesAsync(9);
+    }
+
+    private static string ProgressStyle(int held) =>
+        FormattableString.Invariant($"width: {Math.Clamp(held, 0, 10) * 10}%;");
+
+    private static string Ago(DateTime utc)
+    {
+        var age = DateTime.UtcNow - utc;
+        if (age.TotalMinutes < 1) return "just now";
+        if (age.TotalMinutes < 60) return $"{(int)age.TotalMinutes} min ago";
+        if (age.TotalHours < 24) return $"{(int)age.TotalHours} h ago";
+        return $"{(int)age.TotalDays} d ago";
+    }
+
+    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 }

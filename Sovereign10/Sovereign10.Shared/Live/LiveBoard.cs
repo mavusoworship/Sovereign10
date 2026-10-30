@@ -19,6 +19,11 @@ public sealed class LiveBoard
     public IReadOnlyCollection<LiveTerritory> Territories => _territories.Values;
     public HashSet<string> Eliminated { get; } = new();
     public HashSet<string> ChangedCountries { get; } = new();
+
+    // What the most recent event did, so the map can animate it.
+    public Dictionary<string, int> LastDeltas { get; } = new();
+    public string? LastConquest { get; private set; }
+    public int Version { get; private set; }
     public string CurrentPlayerId { get; private set; }
     public int Round { get; private set; }
     public string? AttackFrom { get; private set; }
@@ -58,7 +63,10 @@ public sealed class LiveBoard
 
     public void Apply(GameEventDto e)
     {
+        Version++;
         ChangedCountries.Clear();
+        LastDeltas.Clear();
+        LastConquest = null;
 
         foreach (var change in e.Changes)
         {
@@ -66,8 +74,13 @@ public sealed class LiveBoard
 
             territory.Soldiers = Math.Max(0, territory.Soldiers + change.SoldierDelta);
             if (change.NewOwnerId is not null)
+            {
                 territory.OwnerId = change.NewOwnerId;
+                LastConquest = change.Country;
+            }
+
             ChangedCountries.Add(change.Country);
+            LastDeltas[change.Country] = LastDeltas.GetValueOrDefault(change.Country) + change.SoldierDelta;
         }
 
         Round = e.Round;

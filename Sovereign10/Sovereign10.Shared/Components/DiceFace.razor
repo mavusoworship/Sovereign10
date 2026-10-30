@@ -1,5 +1,5 @@
 @* A die drawn with real pips (1–6). Side: "attacker" or "defender". *@
-<div class="die @Side" role="img" aria-label="@($"{Side} rolled {Value}")">
+<div class="@CssClass" role="img" aria-label="@Label">
     @for (var cell = 0; cell < 9; cell++)
     {
         <span class="@(HasPip(cell) ? "pip" : "pip empty")"></span>
@@ -9,6 +9,7 @@
 @code {
     [Parameter] public int Value { get; set; } = 1;
     [Parameter] public string Side { get; set; } = "attacker";
+    [Parameter] public bool Rolling { get; set; }
 
     // Which of the 9 grid cells (3 × 3) hold a pip for each value.
     private static readonly Dictionary<int, int[]> Layout = new()
@@ -20,6 +21,10 @@
         [5] = new[] { 0, 2, 4, 6, 8 },
         [6] = new[] { 0, 2, 3, 5, 6, 8 }
     };
+
+    private string CssClass => Rolling ? $"die {Side} rolling" : $"die {Side}";
+
+    private string Label => Rolling ? "Rolling" : $"{Side} rolled {Value}";
 
     private bool HasPip(int cell) =>
         Layout.TryGetValue(Value, out var cells) && cells.Contains(cell);

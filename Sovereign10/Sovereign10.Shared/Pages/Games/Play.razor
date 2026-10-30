@@ -2,8 +2,22 @@
 @implements IDisposable
 @inject IGameClient Games
 @inject IGameUpdates Updates
+@inject GameEffects Effects
+@inject NavigationManager Nav
 
-<PageTitle>Sovereign 10 · War room</PageTitle>
+<PageTitle>@PageTitleText</PageTitle>
+
+@if (_game is not null)
+{
+    <HeadContent>
+        <meta property="og:title" content="@OgTitle" />
+        <meta property="og:description" content="@OgDescription" />
+        <meta property="og:image" content="@($"{Nav.BaseUri}_content/Sovereign10.Shared/og-card.png")" />
+        <meta property="og:type" content="website" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="description" content="@OgDescription" />
+    </HeadContent>
+}
 
 @if (_loading)
 {
@@ -21,6 +35,13 @@ else
             <span class="pill">Round @_board.Round</span>
             <span class="pill @StatusPill">@StatusText</span>
             <span class="pill">@ViewerText</span>
+            <button type="button" class="pill pill-btn toggle" aria-pressed="@(Effects.SoundOn ? "true" : "false")" @onclick="ToggleSoundAsync">
+                @(Effects.SoundOn ? "Sound on" : "Sound off")
+            </button>
+            <button type="button" class="pill pill-btn toggle" aria-pressed="@(Effects.HapticsOn ? "true" : "false")" @onclick="ToggleHapticsAsync">
+                @(Effects.HapticsOn ? "Haptics on" : "Haptics off")
+            </button>
+            <button type="button" class="pill pill-btn pill-gold" @onclick="ShareAsync">@_shareLabel</button>
             @if (_board.Status == "InProgress")
             {
                 <span class="turn-banner @(IsHumanTurnOnBoard ? "mine" : "")" style="@TurnBannerStyle">@TurnText</span>
@@ -47,7 +68,7 @@ else
                 <span class="live-text">@_nowPlaying</span>
                 <span class="small fw-bold">@_queue.Count to go</span>
                 <button type="button" class="btn-game btn-sm @(_fastForward ? "btn-purple" : "btn-white")"
-                        aria-pressed="@_fastForward" @onclick="ToggleFastForward">Fast-forward</button>
+                        aria-pressed="@(_fastForward ? "true" : "false")" @onclick="ToggleFastForward">Fast-forward</button>
                 <button type="button" class="btn-game btn-sm btn-white" @onclick="SkipToNow">Skip to now</button>
             </div>
         }
@@ -203,7 +224,7 @@ else
 
                 @if (_lastDice is { } dice)
                 {
-                    <div class="panel battle">
+                    <div class="@(_rolling ? "panel battle shaking" : "panel battle")">
                         <div class="battle-ribbon">BATTLE!</div>
                         <div class="battle-sides">
                             <div class="battle-side">
@@ -221,16 +242,23 @@ else
                         <div class="dice-row">
                             @for (var i = 0; i < dice.AttackerRolls.Count; i++)
                             {
-                                var a = dice.AttackerRolls[i];
-                                var d = dice.DefenderRolls[i];
+                                var a = _rolling ? FaceAt(_rollFrame.Attacker, i) : dice.AttackerRolls[i];
+                                var d = _rolling ? FaceAt(_rollFrame.Defender, i) : dice.DefenderRolls[i];
                                 <div class="dice-pair">
-                                    <DiceFace Value="a" Side="attacker" />
-                                    <DiceFace Value="d" Side="defender" />
-                                    <span class="outcome @OutcomeClass(a, d)">@OutcomeText(a, d)</span>
+                                    <DiceFace Value="a" Side="attacker" Rolling="_rolling" />
+                                    <DiceFace Value="d" Side="defender" Rolling="_rolling" />
+                                    @if (_rolling)
+                                    {
+                                        <span class="outcome tie">…</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="outcome @OutcomeClass(a, d)">@OutcomeText(a, d)</span>
+                                    }
                                 </div>
                             }
                         </div>
-                        <p class="text-center mt-3 mb-0 fw-bold">
+                        <p class="@(_rolling ? "text-center mt-3 mb-0 fw-bold invisible" : "text-center mt-3 mb-0 fw-bold")">
                             @dice.From lost @dice.AttackerLosses · @dice.To lost @dice.DefenderLosses
                             @if (dice.Conquered)
                             {
@@ -280,6 +308,33 @@ else
                 </div>
             </aside>
         </div>
+
+        @if (_showFinale && _board.Status != "InProgress")
+        {
+            <div class="finale-backdrop" role="dialog" aria-modal="true" aria-labelledby="finale-title">
+                @if (_board.Status == "Won")
+                {
+                    <div class="confetti" aria-hidden="true">
+                        @for (var i = 0; i < 28; i++)
+                        {
+                            <span style="@ConfettiStyle(i)"></span>
+                        }
+                    </div>
+                }
+                <div class="@(_board.Status == "Won" ? "panel finale won" : "panel finale lost")">
+                    <svg class="finale-crown" width="96" height="64" viewBox="0 0 34 22" aria-hidden="true">
+                        <path d="M 2 20 L 4 4 L 11 11 L 17 2 L 23 11 L 30 4 L 32 20 Z"></path>
+                    </svg>
+                    <h2 id="finale-title" class="finale-title">@(_board.Status == "Won" ? "WORLD CONQUERED!" : "EMPIRE FALLEN")</h2>
+                    <p class="fw-bold">@FinaleText</p>
+                    <div class="d-flex flex-wrap gap-2 justify-content-center">
+                        <a class="btn-game btn-gold" href="/new-game">Play again</a>
+                        <a class="btn-game btn-white" href="/my-games">My games</a>
+                        <button type="button" class="btn-game btn-white" @onclick="CloseFinale">View the board</button>
+                    </div>
+                </div>
+            </div>
+        }
     </div>
 }
 
@@ -309,6 +364,11 @@ else
     private bool _fetching;
     private bool _fetchAgain;
     private bool _disposed;
+    private bool _interactive;
+    private bool _rolling;
+    private bool _showFinale;
+    private string _shareLabel = "Share";
+    private (int[] Attacker, int[] Defender) _rollFrame = (Array.Empty<int>(), Array.Empty<int>());
     private string? _error;
 
     private Dictionary<string, int> _placements = new();
@@ -391,6 +451,8 @@ else
         if (_watchingGameId == GameId) return;
 
         _subscription?.Dispose();
+        _subscription = null;
+        _showFinale = false;
         _loading = true;
         _board = null;
         _log.Clear();
@@ -414,11 +476,29 @@ else
 
             ResetForms();
             _viewers = Updates.ViewerCount(GameId);
-            _subscription = Updates.Watch(GameId, OnGameUpdatedAsync);
             _watchingGameId = GameId;
         }
 
         _loading = false;
+        StartLive();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        // The page is now interactive: safe to use sound, vibration and live updates.
+        _interactive = true;
+        await Effects.InitAsync();
+        StartLive();
+        StateHasChanged();
+    }
+
+    private void StartLive()
+    {
+        if (!_interactive || _game is null || _subscription is not null) return;
+
+        _subscription = Updates.Watch(GameId, OnGameUpdatedAsync);
         if (_queue.Count > 0) _ = PlayQueueAsync();
     }
 
@@ -488,7 +568,7 @@ else
             {
                 while (!_disposed && _queue.TryDequeue(out var e))
                 {
-                    PlayEvent(e);
+                    await PlayEventAsync(e);
                     StateHasChanged();
                     if (!_skip) await PauseAsync(DelayFor(e));
                 }
@@ -519,17 +599,98 @@ else
         }
     }
 
-    private void PlayEvent(GameEventDto e)
+    private async Task PlayEventAsync(GameEventDto e)
     {
         if (_board is null) return;
 
+        var quiet = _skip;
+        var fast = _fastForward;
+
+        // Dice tumble for a moment before landing on the real result.
+        if (e.Dice is { } dice && !quiet)
+        {
+            _lastDice = dice;
+            _rolling = true;
+            if (!fast) _ = Effects.PlayAsync("dice");
+
+            var frames = fast ? 1 : 4;
+            for (var i = 0; i < frames && !_disposed; i++)
+            {
+                _rollFrame = (RandomFaces(dice.AttackerRolls.Count), RandomFaces(dice.DefenderRolls.Count));
+                StateHasChanged();
+                await PauseAsync(fast ? 40 : 140);
+            }
+
+            _rolling = false;
+        }
+
+        var defenderOwner = DefenderOwnerOf(e);
         _board.Apply(e);
         if (e.Dice is not null) _lastDice = e.Dice;
 
         _log.Add(e);
         if (_log.Count > LogSize) _log.RemoveRange(0, _log.Count - LogSize);
         _nowPlaying = e.Text;
+
+        if (!quiet) React(e, defenderOwner, fast);
     }
+
+    // Sounds and vibrations for each kind of moment. Vibration only when the player is involved.
+    private void React(GameEventDto e, string? defenderOwner, bool fast)
+    {
+        var me = _game?.HumanPlayerId;
+        var iAmAttacker = me is not null && e.PlayerId == me;
+        var iAmDefender = me is not null && defenderOwner == me;
+
+        switch (e.Type)
+        {
+            case "diceRolled" when e.Dice is { } dice:
+                if (!fast && dice.AttackerLosses + dice.DefenderLosses > 0) _ = Effects.PlayAsync("hit");
+                var myLosses = iAmAttacker ? dice.AttackerLosses : iAmDefender ? dice.DefenderLosses : 0;
+                if (myLosses > 0) _ = Effects.VibrateAsync(Buzz(myLosses));
+                break;
+            case "countryConquered":
+                _ = Effects.PlayAsync("conquer");
+                if (iAmAttacker || iAmDefender) _ = Effects.VibrateAsync(240);
+                break;
+            case "playerEliminated":
+                _ = Effects.PlayAsync("eliminate");
+                if (e.EliminatedPlayerId == me) _ = Effects.VibrateAsync(300, 120, 300);
+                break;
+            case "turnStarted" when e.TurnPlayerId == me && _game?.IsOwner == true:
+                _ = Effects.PlayAsync("turn");
+                _ = Effects.VibrateAsync(60, 80, 60);
+                break;
+            case "npcDecision" when !fast:
+                _ = Effects.PlayAsync("tick");
+                break;
+            case "gameFinished":
+                var won = e.FinalStatus == "Won";
+                _ = Effects.PlayAsync(won ? "win" : "lose");
+                _ = Effects.VibrateAsync(won ? new[] { 100, 60, 100, 60, 450 } : new[] { 500 });
+                _showFinale = true;
+                break;
+        }
+    }
+
+    // Who owned the country being hit, before this event changes it.
+    private string? DefenderOwnerOf(GameEventDto e)
+    {
+        if (_board is null) return null;
+        if (e.AttackTo is not null) return _board.Get(e.AttackTo)?.OwnerId;
+
+        var conquest = e.Changes.FirstOrDefault(c => c.NewOwnerId is not null);
+        return conquest is null ? null : _board.Get(conquest.Country)?.OwnerId;
+    }
+
+    private static int[] Buzz(int count) =>
+        Enumerable.Range(0, count).SelectMany(_ => new[] { 45, 70 }).ToArray();
+
+    private static int[] RandomFaces(int count) =>
+        Enumerable.Range(0, count).Select(_ => Random.Shared.Next(1, 7)).ToArray();
+
+    private static int FaceAt(int[] faces, int index) =>
+        index < faces.Length ? faces[index] : 1;
 
     // How long each kind of moment stays on screen. Fast-forward is 8x quicker.
     private int DelayFor(GameEventDto e)
@@ -563,6 +724,69 @@ else
     }
 
     private void ToggleFastForward() => _fastForward = !_fastForward;
+
+    private Task ToggleSoundAsync() => Effects.SetSoundAsync(!Effects.SoundOn);
+
+    private Task ToggleHapticsAsync() => Effects.SetHapticsAsync(!Effects.HapticsOn);
+
+    private void CloseFinale() => _showFinale = false;
+
+    private string PageTitleText => _game is null ? "Sovereign 10 · War room" : $"{OgTitle} · Sovereign 10";
+
+    private string OgTitle => _game is null ? "Sovereign 10" : $"{_game.OwnerName}'s war · Round {_game.Round}";
+
+    private string OgDescription
+    {
+        get
+        {
+            if (_game is null) return "Watch a live war on Sovereign 10.";
+            var held = _game.Players.FirstOrDefault(p => p.IsHuman)?.CountriesHeld ?? 0;
+            return _game.Status switch
+            {
+                "Won" => $"{_game.OwnerName} conquered all 10 nations. See how the war was won on Sovereign 10.",
+                "Lost" => $"{_game.OwnerName}'s empire has fallen. Relive the war on Sovereign 10.",
+                _ => $"{_game.OwnerName} holds {held}/10 nations against nine AI generals. Watch the war live on Sovereign 10."
+            };
+        }
+    }
+
+    // Phones open the share sheet; computers copy the link to the clipboard.
+    private async Task ShareAsync()
+    {
+        if (_game is null) return;
+
+        var url = Nav.ToAbsoluteUri($"/games/{GameId}").ToString();
+        var result = await Effects.ShareAsync(url, OgTitle);
+        _shareLabel = result switch
+        {
+            "copied" => "Link copied!",
+            "shared" => "Shared!",
+            "failed" => "Copy failed",
+            _ => "Share"
+        };
+
+        StateHasChanged();
+        await Task.Delay(2000);
+        _shareLabel = "Share";
+    }
+
+    private string FinaleText
+    {
+        get
+        {
+            if (_game is null || _board is null) return string.Empty;
+            var owner = _game.IsOwner ? "You" : _game.OwnerName;
+            return _board.Status == "Won"
+                ? $"{owner} now rule all 10 nations after {_board.Round} rounds."
+                : $"{owner} lost the last stronghold in round {_board.Round}. The generals divide the world.";
+        }
+    }
+
+    private static readonly string[] ConfettiColors = { "#FFC531", "#FF5DA2", "#12A05C", "#8B5CF6", "#39B8EC", "#F06A00" };
+
+    // Invariant formatting: CSS needs "0.18s", never "0,18s", whatever the PC's region settings.
+    private static string ConfettiStyle(int i) => FormattableString.Invariant(
+        $"left: {(i * 37) % 100}%; background: {ConfettiColors[i % ConfettiColors.Length]}; animation-delay: {(i % 7) * 0.18:0.00}s; animation-duration: {2.4 + (i % 5) * 0.35:0.00}s;");
 
     private void SkipToNow()
     {

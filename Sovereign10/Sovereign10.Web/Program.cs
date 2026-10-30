@@ -56,6 +56,7 @@ builder.Services.AddSingleton<INpcStrategy>(_ => new CommanderStrategy());
 builder.Services.AddSingleton<NpcTurnRunner>();
 builder.Services.AddSingleton<GameLocks>();
 builder.Services.AddSingleton<GameService>();
+builder.Services.AddScoped<GameEffects>();
 builder.Services.AddScoped<IGameClient, ServerGameClient>();
 
 // Live updates: SignalR hub + notifier that tracks viewers and pushes changes
