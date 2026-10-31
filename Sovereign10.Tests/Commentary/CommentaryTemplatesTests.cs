@@ -59,7 +59,7 @@ public class CommentaryTemplatesTests
 
         var prompt = CommentaryPrompt.Build(moment);
 
-        Assert.Contains("Iron Duke (AI general)", prompt);
+        Assert.Contains("Iron Duke (AI general, a fortress who", prompt);
         Assert.Contains("Tester (the human player)", prompt);
         Assert.Contains("Kenya was conquered after 3 rolls", prompt);
         Assert.Contains("[6, 5]", prompt);

@@ -51,4 +51,4 @@ public sealed record TurnEnded(string PlayerId, bool Skipped) : GameEvent;
 
 public sealed record GameFinished(GameStatus Status, string? WinnerId) : GameEvent;
 
-public sealed record NpcDecisionMade(string PlayerId, NpcAction Action, string Summary, string Reason) : GameEvent;
+public sealed record NpcDecisionMade(string PlayerId, NpcAction Action, string Summary, string Reason, string? Quote = null) : GameEvent;

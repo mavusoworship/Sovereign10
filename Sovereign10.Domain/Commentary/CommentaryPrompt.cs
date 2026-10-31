@@ -1,4 +1,5 @@
 using System.Text;
+using Sovereign10.Domain.Npc;
 
 namespace Sovereign10.Domain.Commentary;
 
@@ -9,7 +10,8 @@ public static class CommentaryPrompt
         "Write ONE line of play-by-play commentary about the moment described: at most two short sentences and under 40 words. " +
         "Be dramatic, witty and fun, like a great sports broadcaster. " +
         "Use only the facts given. Never invent numbers, nations, players or results, and never predict the future as fact. " +
-        "The generals are fictional AI commanders; the human player is the hero the audience follows. " +
+        "The generals are fictional AI commanders, each with a personality; let it colour your commentary. " +
+        "The human player is the hero the audience follows. " +
         "Plain text only: no emojis, hashtags, quotation marks, lists or markdown.";
 
     public static string Build(CommentaryMoment m)
@@ -38,7 +40,8 @@ public static class CommentaryPrompt
                 break;
 
             case MomentKind.TurnRecap:
-                sb.AppendLine($"Moment: summary of {m.Actor}'s turn");
+                sb.AppendLine("Moment: summary of a general's turn");
+                sb.AppendLine($"General: {Who(m.Actor ?? "Unknown", false)}");
                 foreach (var b in m.Battles)
                     sb.AppendLine($"- {m.Actor} attacked {b.To} ({Who(b.Defender, b.DefenderIsHuman)}) from {b.From}: {Outcome(b)}");
                 break;
@@ -77,8 +80,12 @@ public static class CommentaryPrompt
         _ => "the battle continues"
     };
 
-    private static string Who(string name, bool isHuman) =>
-        isHuman ? $"{name} (the human player)" : $"{name} (AI general)";
+    private static string Who(string name, bool isHuman)
+    {
+        if (isHuman) return $"{name} (the human player)";
+        var profile = NpcPersonalities.For(name);
+        return $"{name} (AI general, a {profile.Name.ToLowerInvariant()} who {profile.Style})";
+    }
 
     private static string Dice(IReadOnlyList<int> dice) => "[" + string.Join(", ", dice) + "]";
 }

@@ -5,35 +5,48 @@ namespace Sovereign10.Domain.Npc;
 
 public sealed class CommanderStrategy : INpcStrategy
 {
-    private const double EliminationBonus = 0.15;
-    private const double LeaderBonus = 0.05;
     private const double SoldierGainWeight = 0.01;
-    private const double DefendThreshold = 0.5;
     private const double MinThreatReduction = 0.1;
+    private const int FatigueStartsRound = 15;
+    private const double FatiguePerRound = 0.02;
+    private const double FatigueFloor = 0.45;
 
-    private readonly NpcProfile _profile;
+    private readonly NpcProfile? _fixedProfile;
 
     public CommanderStrategy(NpcProfile? profile = null)
     {
-        _profile = profile ?? NpcProfile.Balanced;
+        _fixedProfile = profile;
     }
 
-    public NpcDecision Decide(Game game, Player npc) => game.Phase switch
-    {
-        TurnPhase.Reinforce => DecideReinforcements(game, npc),
-        TurnPhase.Main => DecideMainAction(game, npc),
-        TurnPhase.Attacking => DecideOngoingAttack(game),
-        TurnPhase.AfterAttack => DecideAfterAttack(game, npc),
-        _ => NpcDecision.Finish("Ended turn", "Nothing left to do this turn.")
-    };
+    public NpcProfile ProfileFor(Player npc) => _fixedProfile ?? NpcPersonalities.For(npc.Name);
 
-    private NpcDecision DecideReinforcements(Game game, Player npc)
+    public static double AttackThreshold(NpcProfile profile, int round)
+    {
+        var floor = Math.Min(profile.MinWinChanceToAttack, FatigueFloor);
+        var fatigue = FatiguePerRound * Math.Max(0, round - FatigueStartsRound);
+        return Math.Max(floor, profile.MinWinChanceToAttack - fatigue);
+    }
+
+    public NpcDecision Decide(Game game, Player npc)
+    {
+        var profile = ProfileFor(npc);
+        return game.Phase switch
+        {
+            TurnPhase.Reinforce => DecideReinforcements(game, npc, profile),
+            TurnPhase.Main => DecideMainAction(game, npc, profile),
+            TurnPhase.Attacking => DecideOngoingAttack(game, profile),
+            TurnPhase.AfterAttack => DecideAfterAttack(game, npc, profile),
+            _ => NpcDecision.Finish("Ended turn", "Nothing left to do this turn.")
+        };
+    }
+
+    private static NpcDecision DecideReinforcements(Game game, Player npc, NpcProfile profile)
     {
         var count = game.PendingReinforcements;
 
         var plan = game.TerritoriesOf(npc.Id)
-            .SelectMany(t => OptionsFrom(game, npc, t, t.Soldiers + count))
-            .Where(o => o.WinChance >= _profile.MinWinChanceToAttack)
+            .SelectMany(t => OptionsFrom(game, npc, t, t.Soldiers + count, profile))
+            .Where(o => o.WinChance >= AttackThreshold(profile, game.Round))
             .OrderByDescending(o => o.Score)
             .FirstOrDefault();
 
@@ -59,30 +72,34 @@ public sealed class CommanderStrategy : INpcStrategy
             reason);
     }
 
-    private NpcDecision DecideMainAction(Game game, Player npc)
+    private static NpcDecision DecideMainAction(Game game, Player npc, NpcProfile profile)
     {
-        var best = game.TerritoriesOf(npc.Id)
-            .SelectMany(t => OptionsFrom(game, npc, t, t.Soldiers))
+        var threshold = AttackThreshold(profile, game.Round);
+        var options = game.TerritoriesOf(npc.Id)
+            .SelectMany(t => OptionsFrom(game, npc, t, t.Soldiers, profile))
             .OrderByDescending(o => o.Score)
-            .FirstOrDefault();
+            .ToList();
 
-        if (best is not null && best.WinChance >= _profile.MinWinChanceToAttack)
+        var chosen = options.FirstOrDefault(o => o.WinChance >= threshold);
+        if (chosen is not null)
         {
-            return NpcDecision.Attack(best.From.Name, best.To.Name,
-                $"Attacking {Describe(game, best.To)} from {best.From.Name}",
-                AttackReason(best));
+            return NpcDecision.Attack(chosen.From.Name, chosen.To.Name,
+                $"Attacking {Describe(game, chosen.To)} from {chosen.From.Name}",
+                AttackReason(chosen));
         }
 
-        var transfer = PlanTransfer(game, npc);
+        var best = options.OrderByDescending(o => o.WinChance).FirstOrDefault();
+
+        var transfer = PlanTransfer(game, npc, profile);
         if (transfer is not null) return transfer;
 
         return NpcDecision.Finish("Skipped attacking", best is null
             ? "No country has enough soldiers to attack."
             : $"Best option was {best.From.Name} ({best.AttackerSoldiers}) vs {best.To.Name} ({best.To.Soldiers}) " +
-              $"at only {Pct(best.WinChance)}, below our {Pct(_profile.MinWinChanceToAttack)} minimum, so holding position.");
+              $"at only {Pct(best.WinChance)}, below our {Pct(threshold)} minimum, so holding position.");
     }
 
-    private NpcDecision DecideOngoingAttack(Game game)
+    private static NpcDecision DecideOngoingAttack(Game game, NpcProfile profile)
     {
         var attack = game.ActiveAttack
             ?? throw new GameRuleException("No attack is in progress.");
@@ -96,7 +113,7 @@ public sealed class CommanderStrategy : INpcStrategy
                 $"{from.Soldiers} vs {to.Soldiers}: a {Pct(chance)} chance to conquer {to.Name}.");
         }
 
-        if (chance >= _profile.MinWinChanceToContinue)
+        if (chance >= profile.MinWinChanceToContinue)
         {
             return NpcDecision.RollDice("Rolled again",
                 $"Now {from.Soldiers} vs {to.Soldiers}, still a {Pct(chance)} chance to win, so pressing on.");
@@ -107,11 +124,11 @@ public sealed class CommanderStrategy : INpcStrategy
             $"so keeping the remaining {from.Soldiers} soldiers in {from.Name}.");
     }
 
-    private static NpcDecision DecideAfterAttack(Game game, Player npc) =>
-        PlanTransfer(game, npc)
+    private static NpcDecision DecideAfterAttack(Game game, Player npc, NpcProfile profile) =>
+        PlanTransfer(game, npc, profile)
         ?? NpcDecision.Finish("Ended turn", "The attack is over and our forces are in position.");
 
-    private static NpcDecision? PlanTransfer(Game game, Player npc)
+    private static NpcDecision? PlanTransfer(Game game, Player npc, NpcProfile profile)
     {
         if (game.TransfersThisTurn > 0) return null;
 
@@ -119,7 +136,7 @@ public sealed class CommanderStrategy : INpcStrategy
         if (mine.Count < 2) return null;
 
         var exposed = MostThreatened(game, npc);
-        if (exposed.Attacker is null || exposed.Threat < DefendThreshold) return null;
+        if (exposed.Attacker is null || exposed.Threat < profile.DefendThreshold) return null;
 
         var donor = mine
             .Where(t => t.Name != exposed.Territory.Name)
@@ -138,7 +155,8 @@ public sealed class CommanderStrategy : INpcStrategy
             $"({exposed.Attacker.Soldiers} soldiers, {Pct(exposed.Threat)} risk); the move cuts that to {Pct(newThreat)}.");
     }
 
-    private IEnumerable<AttackOption> OptionsFrom(Game game, Player npc, Territory from, int soldiers)
+    private static IEnumerable<AttackOption> OptionsFrom(Game game, Player npc, Territory from, int soldiers,
+        NpcProfile profile)
     {
         if (soldiers < GameRules.MinSoldiersToAttack) yield break;
 
@@ -153,8 +171,8 @@ public sealed class CommanderStrategy : INpcStrategy
             var bonus = GameRules.ConquestBonus(target.SoldierValue);
 
             var score = chance
-                        + (eliminates ? EliminationBonus : 0)
-                        + (isLeader ? LeaderBonus : 0)
+                        + (eliminates ? profile.EliminationBonus : 0)
+                        + (isLeader ? profile.LeaderBonus : 0)
                         + bonus * SoldierGainWeight;
 
             yield return new AttackOption(from, soldiers, target, owner, chance, score, eliminates, isLeader, bonus);
@@ -197,7 +215,6 @@ public sealed class CommanderStrategy : INpcStrategy
         return (worst.Territory, worst.Threat, strongestEnemy);
     }
 
-    // The rival holding the most countries, but only if they are clearly ahead of everyone else.
     private static string? StrongestRivalId(Game game, Player npc)
     {
         var rivals = game.Players

@@ -8,7 +8,9 @@ public sealed record PlayerDto(
     bool IsHuman,
     bool IsEliminated,
     int CountriesHeld,
-    int TotalSoldiers);
+    int TotalSoldiers,
+    string? Personality = null,
+    string? PersonalityStyle = null);
 
 public sealed record TerritoryDto(string Name, int SoldierValue, string OwnerId, int Soldiers);
 
@@ -55,6 +57,7 @@ public sealed record GameEventDto
     public string Type { get; init; } = string.Empty;
     public string? PlayerId { get; init; }
     public string Text { get; init; } = string.Empty;
+    public string? Quote { get; init; }
     public DateTime OccurredAtUtc { get; init; }
     public DiceRollDto? Dice { get; init; }
 

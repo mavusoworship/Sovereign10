@@ -4,7 +4,6 @@ using Sovereign10.Shared.Contracts;
 
 namespace Sovereign10.Web.Games;
 
-// Converts the engine's data into the simple shapes the screens and the API send out.
 public static class GameViews
 {
     public static GameViewDto ToView(GameSnapshot s, string? viewerUserId)
@@ -17,8 +16,9 @@ public static class GameViews
         var players = s.Players.Select(p =>
         {
             var held = s.Territories.Where(t => t.OwnerId == p.Id).ToList();
+            var profile = p.Kind == PlayerKind.Human ? null : NpcPersonalities.For(p.Name);
             return new PlayerDto(p.Id, p.Name, p.Kind == PlayerKind.Human, p.IsEliminated,
-                held.Count, held.Sum(t => t.Soldiers));
+                held.Count, held.Sum(t => t.Soldiers), profile?.Name, profile?.Style);
         }).ToList();
 
         var territories = s.Territories.Select(t => TerritoryOf(t)).ToList();
@@ -52,7 +52,6 @@ public static class GameViews
             OccurredAtUtc = gameEvent.OccurredAtUtc
         };
 
-        // Describe how this event changes the board, so any screen can replay it.
         return gameEvent switch
         {
             GameStarted e => dto with
@@ -91,6 +90,7 @@ public static class GameViews
             AttackStopped => dto with { EndsAttack = true },
             PlayerEliminated e => dto with { EliminatedPlayerId = e.PlayerId },
             GameFinished e => dto with { FinalStatus = e.Status.ToString(), EndsAttack = true },
+            NpcDecisionMade e => dto with { Quote = e.Quote },
             _ => dto
         };
     }

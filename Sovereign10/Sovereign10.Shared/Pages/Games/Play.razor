@@ -313,7 +313,13 @@ else
                             var isNow = id == _board.CurrentPlayerId && !isOut;
                             <li>
                                 <span class="swatch" style="@SwatchStyle(id)"></span>
-                                <span class="who @(isOut ? "out" : "") @(isNow ? "now" : "")">@(isNow ? "▶ " : "")@p.Name@(p.IsHuman ? " (player)" : "")</span>
+                                <span class="who @(isOut ? "out" : "") @(isNow ? "now" : "")">
+                                    @(isNow ? "▶ " : "")@p.Name@(p.IsHuman ? " (player)" : "")
+                                    @if (p.Personality is { } persona)
+                                    {
+                                        <span class="persona @PersonaClass(persona)" title="@p.PersonalityStyle">@persona.ToUpperInvariant()</span>
+                                    }
+                                </span>
                                 <span class="small fw-bold">@_board.CountriesOf(id) · @_board.SoldiersOf(id)</span>
                             </li>
                         }
@@ -329,6 +335,10 @@ else
                                 <span class="feed-avatar" style="@AvatarStyle(e.PlayerId)">@InitialOf(e.PlayerId)</span>
                                 <div>
                                     <div class="feed-round">@($"ROUND {e.Round}")</div>
+                                    @if (e.Quote is { } quote)
+                                    {
+                                        <div class="feed-quote">“@quote”</div>
+                                    }
                                     @e.Text
                                 </div>
                             </div>
@@ -711,7 +721,9 @@ else
 
         _log.Add(e);
         if (_log.Count > LogSize) _log.RemoveRange(0, _log.Count - LogSize);
-        _nowPlaying = e.Text;
+        _nowPlaying = e.Quote is { } said && e.PlayerId is { } speaker
+            ? $"{PlayerName(speaker)}: “{said}”"
+            : e.Text;
 
         if (!quiet) React(e, defenderOwner, fast);
     }
@@ -984,6 +996,14 @@ else
 
     private string PlayerName(string playerId) =>
         _game?.Players.FirstOrDefault(p => p.Id == playerId)?.Name ?? playerId;
+
+    private static string PersonaClass(string persona) => persona switch
+    {
+        "Warlord" => "persona-warlord",
+        "Fortress" => "persona-fortress",
+        "Schemer" => "persona-schemer",
+        _ => string.Empty
+    };
 
     private static string OutcomeClass(int attacker, int defender) =>
         attacker > defender ? "win" : defender > attacker ? "loss" : "tie";

@@ -709,3 +709,34 @@ a:hover { color: #1E3A8A; }
 @media (prefers-reduced-motion: reduce) {
     .commentary-line { animation: none !important; clip-path: none; }
 }
+
+/* ==========================================================
+   Phase 10 · general personalities
+   ========================================================== */
+
+.persona {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 2px solid var(--s10-ink);
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    vertical-align: middle;
+    cursor: help;
+}
+
+.persona-warlord { background: #FFE1E1; color: #A1262B; }
+.persona-fortress { background: #DCEBFF; color: #1D4ED8; }
+.persona-schemer { background: #EFE5FF; color: #5B33C2; }
+
+.who.out .persona { opacity: 0.5; }
+
+.feed-quote {
+    margin: 2px 0 4px;
+    font-family: var(--s10-display);
+    font-size: 16px;
+    line-height: 1.25;
+    color: var(--s10-ink);
+}

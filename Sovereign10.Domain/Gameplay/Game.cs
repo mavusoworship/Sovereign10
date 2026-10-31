@@ -325,7 +325,7 @@ public sealed class Game
         FinishTurn(player, skipped: Phase == TurnPhase.Main);
     }
 
-    public void RecordNpcDecision(string playerId, NpcAction action, string summary, string reason)
+    public void RecordNpcDecision(string playerId, NpcAction action, string summary, string reason, string? quote = null)
     {
         var player = RequireCurrentPlayer(playerId);
 
@@ -334,7 +334,7 @@ public sealed class Game
         if (string.IsNullOrWhiteSpace(reason))
             throw new ArgumentException("Every NPC decision needs a reason.", nameof(reason));
 
-        Record(new NpcDecisionMade(player.Id, action, summary, reason));
+        Record(new NpcDecisionMade(player.Id, action, summary, reason, quote));
     }
 
     // ---------- Internals ----------

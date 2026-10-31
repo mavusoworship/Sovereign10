@@ -14,7 +14,6 @@ public sealed class NpcTurnRunner
 
     public bool IsNpcTurn(Game game) => !game.IsFinished && !game.CurrentPlayer.IsHuman;
 
-    // Plays exactly one NPC action (so the UI can show each one), or returns null on the human's turn.
     public NpcDecision? PlayStep(Game game)
     {
         ArgumentNullException.ThrowIfNull(game);
@@ -22,10 +21,11 @@ public sealed class NpcTurnRunner
 
         var npc = game.CurrentPlayer;
         var decision = _strategy.Decide(game, npc);
+        var quote = NpcVoice.Quote(NpcPersonalities.For(npc.Name), decision, game.Phase, game.LastSequence + npc.Name.Length);
 
         try
         {
-            game.RecordNpcDecision(npc.Id, decision.Action, decision.Summary, decision.Reason);
+            game.RecordNpcDecision(npc.Id, decision.Action, decision.Summary, decision.Reason, quote);
             Execute(game, npc, decision);
         }
         catch (GameRuleException)

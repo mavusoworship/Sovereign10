@@ -18,7 +18,6 @@ public sealed class GameAccessDeniedException : Exception
     public GameAccessDeniedException() : base("Only the player who started this game can play it.") { }
 }
 
-// One lock per game, so two requests for the same game never run at the same time.
 public sealed class GameLocks
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
@@ -89,45 +88,59 @@ public sealed class GameService
     }
 
     public async Task<GameSnapshot?> GetAsync(string gameId, CancellationToken ct = default) =>
-        (await _games.GetAsync(gameId, ct))?.Snapshot;
+        GameIds.IsValid(gameId) ? (await _games.GetAsync(gameId, ct))?.Snapshot : null;
 
-    public Task<IReadOnlyList<GameEvent>> GetEventsAsync(string gameId, int afterSequence, CancellationToken ct = default) =>
-        _games.GetEventsAsync(gameId, Math.Max(0, afterSequence), 500, ct);
+    public async Task<IReadOnlyList<GameEvent>> GetEventsAsync(string gameId, int afterSequence, CancellationToken ct = default) =>
+        GameIds.IsValid(gameId)
+            ? await _games.GetEventsAsync(gameId, Math.Max(0, afterSequence), 500, ct)
+            : Array.Empty<GameEvent>();
 
     public Task<IReadOnlyList<GameSummary>> ListAsync(GameQuery query, CancellationToken ct = default) =>
         _games.ListAsync(query, ct);
 
     public async Task<bool> DeleteAsync(string gameId, string userId, CancellationToken ct = default)
     {
+        if (!GameIds.IsValid(gameId)) return false;
+
         var deleted = await _games.DeleteAsync(gameId, userId, ct);
         if (deleted) await _commentary.DeleteForGameAsync(gameId, ct);
         return deleted;
     }
 
-    public Task<IReadOnlyList<CommentaryLine>> GetCommentaryAsync(string gameId, int limit = 20, CancellationToken ct = default) =>
-        _commentary.GetLatestAsync(gameId, limit, ct);
+    public async Task<IReadOnlyList<CommentaryLine>> GetCommentaryAsync(string gameId, int limit = 20, CancellationToken ct = default) =>
+        GameIds.IsValid(gameId)
+            ? await _commentary.GetLatestAsync(gameId, limit, ct)
+            : Array.Empty<CommentaryLine>();
 
     public Task<GameSnapshot> PlaceReinforcementsAsync(string gameId, string userId,
         IReadOnlyDictionary<string, int> placements, CancellationToken ct = default)
     {
         if (placements is null || placements.Count == 0 || placements.Count > GameRules.CountriesPerGame)
             throw new GameRuleException("Choose where to place your reinforcements.");
+        foreach (var country in placements.Keys) RequireCountryName(country);
 
         return ExecuteAsync(gameId, userId, (game, me) => game.PlaceReinforcements(me, placements), ct);
     }
 
     public Task<GameSnapshot> TransferAsync(string gameId, string userId, string from, string to, int count,
-        CancellationToken ct = default) =>
-        ExecuteAsync(gameId, userId, (game, me) => game.Transfer(me, from, to, count), ct);
+        CancellationToken ct = default)
+    {
+        RequireCountryName(from);
+        RequireCountryName(to);
+        return ExecuteAsync(gameId, userId, (game, me) => game.Transfer(me, from, to, count), ct);
+    }
 
-    // Starting an attack also makes the opening roll, so one click = one battle round.
     public Task<GameSnapshot> AttackAsync(string gameId, string userId, string from, string to,
-        CancellationToken ct = default) =>
-        ExecuteAsync(gameId, userId, (game, me) =>
+        CancellationToken ct = default)
+    {
+        RequireCountryName(from);
+        RequireCountryName(to);
+        return ExecuteAsync(gameId, userId, (game, me) =>
         {
             game.StartAttack(me, from, to);
             game.RollAttack(me);
         }, ct);
+    }
 
     public Task<GameSnapshot> RollAsync(string gameId, string userId, CancellationToken ct = default) =>
         ExecuteAsync(gameId, userId, (game, me) => game.RollAttack(me), ct);
@@ -138,10 +151,17 @@ public sealed class GameService
     public Task<GameSnapshot> EndTurnAsync(string gameId, string userId, CancellationToken ct = default) =>
         ExecuteAsync(gameId, userId, (game, me) => game.EndTurn(me), ct);
 
-    // Lock → load → check owner → apply the move → let NPCs play → save (with version check) → notify.
+    private static void RequireCountryName(string? country)
+    {
+        if (string.IsNullOrWhiteSpace(country) || country.Length > MaxCountryNameLength)
+            throw new GameRuleException("Choose a valid country.");
+    }
+
     private async Task<GameSnapshot> ExecuteAsync(string gameId, string userId, Action<Game, string> action,
         CancellationToken ct)
     {
+        if (!GameIds.IsValid(gameId)) throw new GameNotFoundException();
+
         GameSnapshot result;
         int firstNewSequence;
 
