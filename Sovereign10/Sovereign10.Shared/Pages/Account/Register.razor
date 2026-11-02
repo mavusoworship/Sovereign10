@@ -34,15 +34,27 @@
 
             <div class="mb-3">
                 <label for="password" class="form-label">Password</label>
-                <input id="password" name="Password" type="password" class="form-control"
-                       required minlength="8" maxlength="64" autocomplete="new-password" aria-describedby="password-help" />
+                <div class="password-field">
+                    <input id="password" name="Password" type="password" class="form-control"
+                           required minlength="8" maxlength="64" autocomplete="new-password" aria-describedby="password-help" />
+                    <button type="button" class="password-eye" data-toggle-password="password" aria-label="Show password" aria-pressed="false">
+                        <svg class="eye-open" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"></path><circle cx="12" cy="12" r="3.2"></circle></svg>
+                        <svg class="eye-closed" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"></path><circle cx="12" cy="12" r="3.2"></circle><path d="M3 3L21 21"></path></svg>
+                    </button>
+                </div>
                 <div id="password-help" class="form-text">At least 8 characters, with a letter and a number</div>
             </div>
 
             <div class="mb-4">
                 <label for="confirm" class="form-label">Confirm password</label>
-                <input id="confirm" name="ConfirmPassword" type="password" class="form-control"
-                       required autocomplete="new-password" />
+                <div class="password-field">
+                    <input id="confirm" name="ConfirmPassword" type="password" class="form-control"
+                           required autocomplete="new-password" />
+                    <button type="button" class="password-eye" data-toggle-password="confirm" aria-label="Show password" aria-pressed="false">
+                        <svg class="eye-open" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"></path><circle cx="12" cy="12" r="3.2"></circle></svg>
+                        <svg class="eye-closed" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"></path><circle cx="12" cy="12" r="3.2"></circle><path d="M3 3L21 21"></path></svg>
+                    </button>
+                </div>
             </div>
 
             <button type="submit" class="btn-game btn-gold btn-block">Create account</button>

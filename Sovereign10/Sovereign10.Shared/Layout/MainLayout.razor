@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject GameEffects Effects
 
 <div class="s10-app">
     <header class="s10-topbar">
@@ -13,6 +14,7 @@
         <nav class="s10-nav" aria-label="Main">
             <NavLink class="s10-navlink" href="new-game">New game</NavLink>
             <NavLink class="s10-navlink" href="my-games">My games</NavLink>
+            <NavLink class="s10-navlink" href="settings">Settings</NavLink>
         </nav>
 
         <div class="s10-account">
@@ -42,3 +44,10 @@
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Effects.InitAsync();
+    }
+}

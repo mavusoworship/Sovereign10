@@ -16,6 +16,8 @@ public static class AccountEndpoints
 
         account.MapPost("/register", RegisterAsync);
         account.MapPost("/login", LoginAsync);
+        account.MapPost("/forgot-password", ForgotPasswordAsync);
+        account.MapPost("/reset-password", ResetPasswordAsync);
         account.MapPost("/logout", (Delegate)LogoutAsync)
                .WithMetadata(new RequireAntiforgeryTokenAttribute());
 
@@ -25,6 +27,21 @@ public static class AccountEndpoints
             username = user.Identity?.Name,
             email = user.FindFirstValue(ClaimTypes.Email)
         })).RequireAuthorization();
+
+        app.MapGet("/api/me/settings", async (ClaimsPrincipal user, IUserRepository users, CancellationToken ct) =>
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (userId is null) return Results.Unauthorized();
+            return Results.Ok(await users.GetSettingsAsync(userId, ct) ?? PlayerSettings.Default);
+        }).RequireAuthorization();
+
+        app.MapPut("/api/me/settings", async (PlayerSettings settings, ClaimsPrincipal user, IUserRepository users, CancellationToken ct) =>
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (userId is null) return Results.Unauthorized();
+            var normalized = settings.Normalized();
+            return await users.SaveSettingsAsync(userId, normalized, ct) ? Results.Ok(normalized) : Results.NotFound();
+        }).RequireAuthorization().RequireRateLimiting("game-actions");
 
         return app;
     }
@@ -64,6 +81,28 @@ public static class AccountEndpoints
         return Results.LocalRedirect(SafeReturnUrl(form.ReturnUrl));
     }
 
+    private static async Task<IResult> ForgotPasswordAsync(
+        [FromForm] ForgotPasswordForm form, AccountService accounts, EmailSettings email, HttpContext http,
+        CancellationToken ct)
+    {
+        var siteUrl = string.IsNullOrWhiteSpace(email.PublicBaseUrl)
+            ? $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}"
+            : email.PublicBaseUrl;
+
+        await accounts.RequestPasswordResetAsync(form.Email, siteUrl, ct);
+        return Results.LocalRedirect("/forgot-password?sent=true");
+    }
+
+    private static async Task<IResult> ResetPasswordAsync(
+        [FromForm] ResetPasswordForm form, AccountService accounts, CancellationToken ct)
+    {
+        var result = await accounts.ResetPasswordAsync(form.Token, form.Password, form.ConfirmPassword, ct);
+
+        return result.Succeeded
+            ? Results.LocalRedirect("/login?reset=true")
+            : Results.LocalRedirect($"/reset-password?token={Uri.EscapeDataString(form.Token ?? "")}&error={result.ErrorCode}");
+    }
+
     private static async Task<IResult> LogoutAsync(HttpContext http)
     {
         await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -98,6 +137,18 @@ public sealed class LoginForm
     public string? Email { get; set; }
     public string? Password { get; set; }
     public string? ReturnUrl { get; set; }
+}
+
+public sealed class ForgotPasswordForm
+{
+    public string? Email { get; set; }
+}
+
+public sealed class ResetPasswordForm
+{
+    public string? Token { get; set; }
+    public string? Password { get; set; }
+    public string? ConfirmPassword { get; set; }
 }
 
 public sealed class RegisterForm

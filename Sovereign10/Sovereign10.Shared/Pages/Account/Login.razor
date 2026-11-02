@@ -9,6 +9,11 @@
         </svg>
         <h1 class="auth-title">Welcome back, General</h1>
 
+        @if (Reset)
+        {
+            <div class="alert alert-success fw-bold" role="status">Password changed. Log in with your new password.</div>
+        }
+
         @if (ErrorMessage is not null)
         {
             <div class="alert alert-danger fw-bold" role="alert">@ErrorMessage</div>
@@ -25,9 +30,18 @@
             </div>
 
             <div class="mb-4">
-                <label for="password" class="form-label">Password</label>
-                <input id="password" name="Password" type="password" class="form-control"
-                       required autocomplete="current-password" />
+                <div class="d-flex justify-content-between align-items-end">
+                    <label for="password" class="form-label">Password</label>
+                    <a class="small mb-2" href="/forgot-password">Forgot password?</a>
+                </div>
+                <div class="password-field">
+                    <input id="password" name="Password" type="password" class="form-control"
+                           required autocomplete="current-password" />
+                    <button type="button" class="password-eye" data-toggle-password="password" aria-label="Show password" aria-pressed="false">
+                        <svg class="eye-open" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"></path><circle cx="12" cy="12" r="3.2"></circle></svg>
+                        <svg class="eye-closed" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z"></path><circle cx="12" cy="12" r="3.2"></circle><path d="M3 3L21 21"></path></svg>
+                    </button>
+                </div>
             </div>
 
             <button type="submit" class="btn-game btn-gold btn-block">Log in</button>
@@ -41,6 +55,7 @@
     [SupplyParameterFromQuery] public string? Error { get; set; }
     [SupplyParameterFromQuery] public string? Email { get; set; }
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public bool Reset { get; set; }
 
     private string? ErrorMessage => AccountErrors.MessageFor(Error);
     private string RegisterLink => $"/register?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}";

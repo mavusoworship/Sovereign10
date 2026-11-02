@@ -41,6 +41,9 @@ else
             <button type="button" class="pill pill-btn toggle" aria-pressed="@(Effects.HapticsOn ? "true" : "false")" @onclick="ToggleHapticsAsync">
                 @(Effects.HapticsOn ? "Haptics on" : "Haptics off")
             </button>
+            <button type="button" class="pill pill-btn toggle" aria-pressed="@(Effects.MusicOn ? "true" : "false")" @onclick="ToggleMusicAsync">
+                @(Effects.MusicOn ? "Music on" : "Music off")
+            </button>
             <button type="button" class="pill pill-btn pill-gold" @onclick="ShareAsync">@_shareLabel</button>
             @if (_board.Status == "InProgress")
             {
@@ -166,8 +169,8 @@ else
 
                             @if (MyTerritories.Count > 1)
                             {
-                                <div class="reinforce-box" style="border-color: var(--s10-purple); background: #F3EEFF;">
-                                    <div class="reinforce-title" style="color: #5B33C2;">MOVE TROOPS</div>
+                                <div class="reinforce-box move-box">
+                                    <div class="reinforce-title">MOVE TROOPS</div>
                                     <label class="form-label mt-2" for="moveFrom">From</label>
                                     <select id="moveFrom" class="form-select" @bind="_transferFrom">
                                         @foreach (var t in MyTerritories.Where(t => t.Soldiers >= 2))
@@ -199,11 +202,11 @@ else
                     }
                     else if (_board.Status == "Won")
                     {
-                        <p class="display m-0" style="font-size: 26px; color: #0B6B3D;">You conquered the world!</p>
+                        <p class="display m-0 result-win">You conquered the world!</p>
                     }
                     else if (_board.Status == "Lost")
                     {
-                        <p class="display" style="font-size: 24px; color: #A1262B;">Your empire has fallen.</p>
+                        <p class="display result-lose">Your empire has fallen.</p>
                         <a class="btn-game btn-gold btn-block" href="/new-game">Play again</a>
                     }
                     else
@@ -222,6 +225,8 @@ else
                             Interactive="CanAct"
                             OnCountryClick="OnCountryClick" />
 
+                @if (Effects.Settings.Commentary)
+                {
                 <div class="commentary" aria-live="polite">
                     <div class="commentary-head">
                         <span class="on-air"><span class="live-dot" aria-hidden="true"></span>LIVE COMMENTARY</span>
@@ -250,6 +255,7 @@ else
                         <p class="commentary-line idle">The commentators are taking their seats…</p>
                     }
                 </div>
+                }
 
                 @if (_lastDice is { } dice)
                 {
@@ -504,6 +510,10 @@ else
         _ => "pill-dark"
     };
 
+    protected override void OnInitialized() => Effects.Changed += OnEffectsChanged;
+
+    private void OnEffectsChanged() => InvokeAsync(StateHasChanged);
+
     protected override async Task OnParametersSetAsync()
     {
         if (_watchingGameId == GameId) return;
@@ -553,6 +563,7 @@ else
         // The page is now interactive: safe to use sound, vibration and live updates.
         _interactive = true;
         await Effects.InitAsync();
+        _fastForward = Effects.Settings.Replay == ReplaySpeed.Fast;
         StartLive();
         StateHasChanged();
     }
@@ -737,12 +748,19 @@ else
 
         switch (e.Type)
         {
+            case "attackStarted":
+                _ = Effects.SetMusicMoodAsync("battle");
+                break;
+            case "attackFailed" or "attackStopped":
+                _ = Effects.SetMusicMoodAsync("calm");
+                break;
             case "diceRolled" when e.Dice is { } dice:
                 if (!fast && dice.AttackerLosses + dice.DefenderLosses > 0) _ = Effects.PlayAsync("hit");
                 var myLosses = iAmAttacker ? dice.AttackerLosses : iAmDefender ? dice.DefenderLosses : 0;
                 if (myLosses > 0) _ = Effects.VibrateAsync(Buzz(myLosses));
                 break;
             case "countryConquered":
+                _ = Effects.SetMusicMoodAsync("calm");
                 _ = Effects.PlayAsync("conquer");
                 if (iAmAttacker || iAmDefender) _ = Effects.VibrateAsync(240);
                 break;
@@ -821,6 +839,8 @@ else
     private Task ToggleSoundAsync() => Effects.SetSoundAsync(!Effects.SoundOn);
 
     private Task ToggleHapticsAsync() => Effects.SetHapticsAsync(!Effects.HapticsOn);
+
+    private Task ToggleMusicAsync() => Effects.SetMusicAsync(!Effects.MusicOn);
 
     private void CloseFinale() => _showFinale = false;
 
@@ -1017,6 +1037,8 @@ else
     public void Dispose()
     {
         _disposed = true;
+        Effects.Changed -= OnEffectsChanged;
+        _ = Effects.SetMusicMoodAsync("calm");
         _subscription?.Dispose();
         _delays.Cancel();
     }

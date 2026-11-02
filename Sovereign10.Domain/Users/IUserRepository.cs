@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -15,4 +15,9 @@ public interface IUserRepository
 
    
     Task<bool> TryCreateAsync(User user, CancellationToken ct = default);
+
+    Task<bool> UpdatePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default);
+
+    Task<PlayerSettings?> GetSettingsAsync(string userId, CancellationToken ct = default);
+    Task<bool> SaveSettingsAsync(string userId, PlayerSettings settings, CancellationToken ct = default);
 }

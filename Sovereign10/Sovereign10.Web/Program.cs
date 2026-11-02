@@ -49,6 +49,10 @@ builder.Services.AddSingleton<CountrySeeder>();
 builder.Services.AddSingleton<UserRepository>();
 builder.Services.AddSingleton<IUserRepository>(sp => sp.GetRequiredService<UserRepository>());
 builder.Services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
+builder.Services.AddSingleton<PasswordResetRepository>();
+builder.Services.AddSingleton<IPasswordResetRepository>(sp => sp.GetRequiredService<PasswordResetRepository>());
+builder.Services.AddSingleton(builder.Configuration.GetSection("Email").Get<EmailSettings>() ?? new EmailSettings());
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddSingleton<AccountService>();
 
 // Games: storage, dice, NPC brain and the service that ties them together
@@ -60,6 +64,7 @@ builder.Services.AddSingleton<NpcTurnRunner>();
 builder.Services.AddSingleton<GameLocks>();
 builder.Services.AddSingleton<GameService>();
 builder.Services.AddScoped<IGameClient, ServerGameClient>();
+builder.Services.AddScoped<IAccountClient, ServerAccountClient>();
 builder.Services.AddScoped<GameEffects>();
 
 // Live updates: SignalR hub + notifier that tracks viewers and pushes changes
@@ -139,6 +144,7 @@ var seeded = await app.Services.GetRequiredService<CountrySeeder>().SeedAsync();
 app.Logger.LogInformation("Seeded {Count} countries into MongoDB.", seeded);
 
 await app.Services.GetRequiredService<UserRepository>().EnsureIndexesAsync();
+await app.Services.GetRequiredService<PasswordResetRepository>().EnsureIndexesAsync();
 await app.Services.GetRequiredService<GameRepository>().EnsureIndexesAsync();
 await app.Services.GetRequiredService<CommentaryRepository>().EnsureIndexesAsync();
 

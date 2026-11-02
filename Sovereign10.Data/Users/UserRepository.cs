@@ -1,4 +1,4 @@
-﻿using MongoDB.Driver;
+using MongoDB.Driver;
 using Sovereign10.Domain.Users;
 
 namespace Sovereign10.Data.Users;
@@ -70,6 +70,58 @@ public sealed class UserRepository : IUserRepository
             // The unique index caught a duplicate email/username
             return false;
         }
+    }
+
+    public async Task<bool> UpdatePasswordHashAsync(string userId, string passwordHash, CancellationToken ct = default)
+    {
+        var result = await _collection.UpdateOneAsync(
+            u => u.Id == userId,
+            Builders<UserDocument>.Update.Set(u => u.PasswordHash, passwordHash),
+            cancellationToken: ct);
+        return result.MatchedCount == 1;
+    }
+
+    public async Task<PlayerSettings?> GetSettingsAsync(string userId, CancellationToken ct = default)
+    {
+        var settings = await _collection
+            .Find(u => u.Id == userId)
+            .Project(u => u.Settings)
+            .FirstOrDefaultAsync(ct);
+
+        return settings is null
+            ? null
+            : new PlayerSettings
+            {
+                Theme = settings.Theme,
+                Music = settings.Music,
+                MusicVolume = settings.MusicVolume,
+                Sound = settings.Sound,
+                Haptics = settings.Haptics,
+                Replay = settings.Replay,
+                Commentary = settings.Commentary
+            }.Normalized();
+    }
+
+    public async Task<bool> SaveSettingsAsync(string userId, PlayerSettings settings, CancellationToken ct = default)
+    {
+        var s = settings.Normalized();
+        var document = new SettingsDocument
+        {
+            Theme = s.Theme,
+            Music = s.Music,
+            MusicVolume = s.MusicVolume,
+            Sound = s.Sound,
+            Haptics = s.Haptics,
+            Replay = s.Replay,
+            Commentary = s.Commentary,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        var result = await _collection.UpdateOneAsync(
+            u => u.Id == userId,
+            Builders<UserDocument>.Update.Set(u => u.Settings, document),
+            cancellationToken: ct);
+        return result.MatchedCount == 1;
     }
 
     private static User? ToDomain(UserDocument? d) =>

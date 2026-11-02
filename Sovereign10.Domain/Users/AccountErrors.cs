@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -19,6 +19,7 @@ public static class AccountErrors
     public const string UsernameTaken = "username-taken";
     public const string EmailTaken = "email-taken";
     public const string InvalidLogin = "login";
+    public const string InvalidResetLink = "reset-link";
 
     private static readonly IReadOnlyDictionary<string, string> Messages = new Dictionary<string, string>
     {
@@ -28,7 +29,8 @@ public static class AccountErrors
         [PasswordMismatch] = "The two passwords do not match.",
         [UsernameTaken] = "That username is already taken.",
         [EmailTaken] = "An account with that email already exists. Try logging in.",
-        [InvalidLogin] = "Incorrect email or password."
+        [InvalidLogin] = "Incorrect email or password.",
+        [InvalidResetLink] = "This reset link is invalid, has already been used, or has expired. Request a new one."
     };
 
     public static string? MessageFor(string? code) =>

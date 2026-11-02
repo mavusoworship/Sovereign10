@@ -1,46 +1,79 @@
 using Microsoft.JSInterop;
+using Sovereign10.Domain.Users;
+using Sovereign10.Shared.Contracts;
 
 namespace Sovereign10.Shared.Services;
 
-public sealed record EffectSettings(bool Sound, bool Haptics);
-
-// C# side of effects.js. Every call is "best effort": if the browser blocks audio or
-// vibration, or the connection drops, the game carries on silently.
 public sealed class GameEffects : IAsyncDisposable
 {
     private const string ModulePath = "./_content/Sovereign10.Shared/js/effects.js";
 
     private readonly IJSRuntime _js;
+    private readonly IAccountClient _account;
     private IJSObjectReference? _module;
+    private Task? _init;
 
-    public bool SoundOn { get; private set; } = true;
-    public bool HapticsOn { get; private set; } = true;
-
-    public GameEffects(IJSRuntime js) => _js = js;
-
-    // Call only after the page is interactive (e.g. OnAfterRenderAsync).
-    public async Task InitAsync()
+    public GameEffects(IJSRuntime js, IAccountClient account)
     {
-        if (_module is not null) return;
+        _js = js;
+        _account = account;
+    }
 
+    public event Action? Changed;
+
+    public PlayerSettings Settings { get; private set; } = PlayerSettings.Default;
+    public bool IsSignedIn { get; private set; }
+    public bool SoundOn => Settings.Sound;
+    public bool HapticsOn => Settings.Haptics;
+    public bool MusicOn => Settings.Music;
+
+    public Task InitAsync() => _init ??= InitCoreAsync();
+
+    private async Task InitCoreAsync()
+    {
         try
         {
             _module = await _js.InvokeAsync<IJSObjectReference>("import", ModulePath);
-            var settings = await _module.InvokeAsync<EffectSettings>("init");
-            SoundOn = settings.Sound;
-            HapticsOn = settings.Haptics;
+            var local = await _module.InvokeAsync<BrowserSettings?>("init");
+            if (local is not null) Settings = local.ToSettings();
         }
         catch (Exception ex) when (IsHarmless(ex))
         {
             _module = null;
         }
+
+        var saved = await _account.GetSettingsAsync();
+        if (saved is not null)
+        {
+            IsSignedIn = true;
+            Settings = saved;
+            await PushAsync();
+        }
+
+        Changed?.Invoke();
     }
+
+    public async Task UpdateAsync(Func<PlayerSettings, PlayerSettings> change)
+    {
+        Settings = change(Settings).Normalized();
+        await PushAsync();
+        Changed?.Invoke();
+
+        if (IsSignedIn) await _account.SaveSettingsAsync(Settings);
+    }
+
+    public Task SetSoundAsync(bool on) => UpdateAsync(s => s with { Sound = on });
+
+    public Task SetHapticsAsync(bool on) => UpdateAsync(s => s with { Haptics = on });
+
+    public Task SetMusicAsync(bool on) => UpdateAsync(s => s with { Music = on });
+
+    public Task SetMusicMoodAsync(string mood) => CallAsync("setMood", mood);
 
     public Task PlayAsync(string sound) => CallAsync("play", sound);
 
     public Task VibrateAsync(params int[] pattern) => CallAsync("vibrate", pattern);
 
-    // Returns "shared", "copied", "cancelled" or "failed".
     public async Task<string> ShareAsync(string url, string title)
     {
         if (_module is null) return "failed";
@@ -55,17 +88,16 @@ public sealed class GameEffects : IAsyncDisposable
         }
     }
 
-    public async Task SetSoundAsync(bool on)
+    private Task PushAsync() => CallAsync("apply", new
     {
-        SoundOn = on;
-        await CallAsync("setSound", on);
-    }
-
-    public async Task SetHapticsAsync(bool on)
-    {
-        HapticsOn = on;
-        await CallAsync("setHaptics", on);
-    }
+        theme = Settings.Theme.ToString(),
+        music = Settings.Music,
+        musicVolume = Settings.MusicVolume,
+        sound = Settings.Sound,
+        haptics = Settings.Haptics,
+        replay = Settings.Replay.ToString(),
+        commentary = Settings.Commentary
+    });
 
     private async Task CallAsync(string function, object argument)
     {
@@ -95,5 +127,24 @@ public sealed class GameEffects : IAsyncDisposable
         catch (Exception ex) when (IsHarmless(ex))
         {
         }
+    }
+}
+
+internal sealed record BrowserSettings(
+    string? Theme, bool? Music, int? MusicVolume, bool? Sound, bool? Haptics, string? Replay, bool? Commentary)
+{
+    public PlayerSettings ToSettings()
+    {
+        var d = PlayerSettings.Default;
+        return new PlayerSettings
+        {
+            Theme = Enum.TryParse<ThemeMode>(Theme, true, out var theme) ? theme : d.Theme,
+            Music = Music ?? d.Music,
+            MusicVolume = MusicVolume ?? d.MusicVolume,
+            Sound = Sound ?? d.Sound,
+            Haptics = Haptics ?? d.Haptics,
+            Replay = Enum.TryParse<ReplaySpeed>(Replay, true, out var replay) ? replay : d.Replay,
+            Commentary = Commentary ?? d.Commentary
+        }.Normalized();
     }
 }

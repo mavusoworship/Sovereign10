@@ -740,3 +740,210 @@ a:hover { color: #1E3A8A; }
     line-height: 1.25;
     color: var(--s10-ink);
 }
+
+/* ==========================================================
+   Show / hide password
+   ========================================================== */
+
+.password-field { position: relative; }
+.password-field .form-control { padding-right: 52px; }
+
+.password-eye {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--s10-muted);
+    cursor: pointer;
+}
+
+.password-eye:hover { background: var(--s10-sky); color: var(--s10-ink); }
+.password-eye:focus-visible { outline: 3px solid var(--s10-gold); outline-offset: 1px; }
+
+.password-eye svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.password-eye .eye-closed { display: none; }
+.password-eye.showing .eye-open { display: none; }
+.password-eye.showing .eye-closed { display: block; }
+
+.password-field input::-ms-reveal { display: none; }
+
+/* ==========================================================
+   Settings page
+   ========================================================== */
+
+.settings-grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+.settings-grid .panel { margin-bottom: 0; }
+
+.setting-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    padding: 12px 0;
+    border-bottom: 2px solid #E2E6F0;
+}
+.setting-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.setting-text { flex: 1 1 180px; }
+.setting-name { font-weight: 900; }
+.setting-actions { display: flex; align-items: center; gap: 8px; }
+
+.switch {
+    position: relative;
+    width: 64px;
+    height: 36px;
+    flex: none;
+    border: 3px solid var(--s10-ink);
+    border-radius: 999px;
+    background: #E2E6F0;
+    box-shadow: 0 3px 0 var(--s10-ink);
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+.switch .knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border: 3px solid var(--s10-ink);
+    border-radius: 999px;
+    background: #fff;
+    transition: transform 0.2s ease;
+}
+.switch[aria-checked="true"] { background: var(--s10-green); }
+.switch[aria-checked="true"] .knob { transform: translateX(28px); }
+.switch:focus-visible, .seg:focus-visible { outline: 3px solid var(--s10-gold); outline-offset: 2px; }
+
+.segmented {
+    display: inline-flex;
+    border: 3px solid var(--s10-ink);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 3px 0 var(--s10-ink);
+}
+.seg {
+    min-height: 38px;
+    padding: 0 14px;
+    border: 0;
+    border-right: 3px solid var(--s10-ink);
+    background: #fff;
+    color: var(--s10-ink);
+    font-weight: 900;
+    cursor: pointer;
+}
+.seg:last-child { border-right: 0; }
+.seg[aria-pressed="true"] { background: var(--s10-gold); }
+
+.volume { width: 100%; accent-color: var(--s10-gold); }
+
+.move-box { border-color: var(--s10-purple); background: #F3EEFF; }
+.move-box .reinforce-title { color: #5B33C2; }
+.result-win { font-size: 26px; color: #0B6B3D; }
+.result-lose { font-size: 24px; color: #A1262B; }
+
+/* ==========================================================
+   Dark mode
+   Uses :where() so these rules have the same weight as the
+   originals and only win because they come later.
+   ========================================================== */
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --s10-muted: #A9B4D6;
+    --s10-sky: #22305A;
+}
+
+:where(:root[data-theme="dark"]) body {
+    background: linear-gradient(180deg, #0B1226 0%, #121B36 45%, #0E1630 100%);
+    color: #EEF2FF;
+}
+:where(:root[data-theme="dark"]) h1,
+:where(:root[data-theme="dark"]) h2,
+:where(:root[data-theme="dark"]) h3,
+:where(:root[data-theme="dark"]) .display { color: #F4F7FF; }
+:where(:root[data-theme="dark"]) a { color: #8FB4FF; }
+:where(:root[data-theme="dark"]) a:hover { color: #C3D5FF; }
+
+:where(:root[data-theme="dark"]) .s10-topbar { background: #070C1C; }
+
+:where(:root[data-theme="dark"]) .panel {
+    background: #1B2544;
+    color: #EEF2FF;
+    border-color: #070C1C;
+    box-shadow: 0 7px 0 #04070F;
+}
+:where(:root[data-theme="dark"]) .panel-dark { background: #111A33; }
+:where(:root[data-theme="dark"]) .hero { background: #1F2A4D; }
+
+:where(:root[data-theme="dark"]) .pill { background: #2A3A68; color: #EEF2FF; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .pill-gold { background: var(--s10-gold); color: #1E2A4A; }
+:where(:root[data-theme="dark"]) .pill-green { background: var(--s10-green); color: #fff; }
+:where(:root[data-theme="dark"]) .pill-red { background: var(--s10-red); color: #fff; }
+:where(:root[data-theme="dark"]) .pill-dark { background: #070C1C; color: #fff; }
+:where(:root[data-theme="dark"]) .pill-btn[aria-pressed="false"] { background: #26304F; color: #A9B4D6; }
+:where(:root[data-theme="dark"]) .pill-btn.toggle[aria-pressed="false"] { background: #26304F; color: #A9B4D6; }
+:where(:root[data-theme="dark"]) .pill-btn.filter[aria-pressed="true"] { background: var(--s10-gold); color: #1E2A4A; }
+
+:where(:root[data-theme="dark"]) .btn-white { background: #2A3A68; color: #F4F7FF; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .btn-white:hover { color: #fff; }
+
+:where(:root[data-theme="dark"]) .form-control,
+:where(:root[data-theme="dark"]) .form-select,
+:where(:root[data-theme="dark"]) .form-control:focus,
+:where(:root[data-theme="dark"]) .form-select:focus { background-color: #111A33; color: #F4F7FF; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .form-control::placeholder { color: #7F8AB0; }
+:where(:root[data-theme="dark"]) .form-text,
+:where(:root[data-theme="dark"]) .text-muted { color: #A9B4D6 !important; }
+
+:where(:root[data-theme="dark"]) .stat { background: #22305A; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .reinforce-box { background: #12392A; border-color: var(--s10-green); }
+:where(:root[data-theme="dark"]) .reinforce-title { color: #6CF0A6; }
+:where(:root[data-theme="dark"]) .move-box { background: #2A2350; border-color: var(--s10-purple); }
+:where(:root[data-theme="dark"]) .move-box .reinforce-title { color: #C4B1FF; }
+:where(:root[data-theme="dark"]) .counter-btn { background: #2A3A68; color: #fff; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .counter-btn.plus { background: var(--s10-green); }
+:where(:root[data-theme="dark"]) .result-win { color: #6CF0A6; }
+:where(:root[data-theme="dark"]) .result-lose { color: #FF8A8E; }
+
+:where(:root[data-theme="dark"]) .roster li,
+:where(:root[data-theme="dark"]) .feed-item,
+:where(:root[data-theme="dark"]) .table-game td,
+:where(:root[data-theme="dark"]) .setting-row { border-color: #2C3A63; }
+:where(:root[data-theme="dark"]) .feed-item.decision { background: #2A2350; }
+:where(:root[data-theme="dark"]) .feed-quote { color: #F4F7FF; }
+:where(:root[data-theme="dark"]) .roster .out { color: #6F7AA0; }
+
+:where(:root[data-theme="dark"]) .table-scroll { border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .table-game th { background: #070C1C; }
+:where(:root[data-theme="dark"]) .table-game tr:hover td { background: #22305A; }
+:where(:root[data-theme="dark"]) .table-game tr.selected td { background: #3A3214; }
+:where(:root[data-theme="dark"]) .progress-track { background: #26304F; border-color: #070C1C; }
+
+:where(:root[data-theme="dark"]) .finale.won { background: #3A2F0E; }
+:where(:root[data-theme="dark"]) .finale.lost { background: #3A1418; }
+:where(:root[data-theme="dark"]) .finale.won .finale-title { color: var(--s10-gold); }
+:where(:root[data-theme="dark"]) .finale.lost .finale-title { color: #FF8A8E; }
+
+:where(:root[data-theme="dark"]) .persona-warlord { background: #4A1C22; color: #FFB3B6; }
+:where(:root[data-theme="dark"]) .persona-fortress { background: #172F5C; color: #A9C8FF; }
+:where(:root[data-theme="dark"]) .persona-schemer { background: #2E2257; color: #CDBBFF; }
+
+:where(:root[data-theme="dark"]) .password-eye:hover { background: #22305A; color: #fff; }
+:where(:root[data-theme="dark"]) .switch { background: #26304F; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .switch[aria-checked="true"] { background: var(--s10-green); }
+:where(:root[data-theme="dark"]) .seg { background: #2A3A68; color: #F4F7FF; }
+:where(:root[data-theme="dark"]) .seg[aria-pressed="true"] { background: var(--s10-gold); color: #1E2A4A; }

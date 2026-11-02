@@ -5,12 +5,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+    <script>try{var s=JSON.parse(localStorage.getItem('s10-effects'))||{};var t=s.theme||'Light';var d=t==='Dark'||(t==='System'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){}</script>
     <link rel="stylesheet" href="_content/Sovereign10.Shared/bootstrap/bootstrap.min.css" />
     <link rel="stylesheet" href="_content/Sovereign10.Shared/app.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800;900&display=swap" />
-    <link rel="stylesheet" href="_content/Sovereign10.Shared/sovereign.css" />
+    <link rel="stylesheet" href="_content/Sovereign10.Shared/sovereign.css?v=3" />
     <link rel="stylesheet" href="Sovereign10.Web.styles.css" />
     <link rel="icon" type="image/png" href="_content/Sovereign10.Shared/favicon.png" />
     <HeadOutlet @rendermode="InteractiveServer" />
@@ -19,6 +20,7 @@
 <body>
     <Routes @rendermode="InteractiveServer" />
     <script src="_framework/blazor.web.js"></script>
+    <script src="_content/Sovereign10.Shared/js/password-toggle.js"></script>
 </body>
 
 </html>

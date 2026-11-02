@@ -1,0 +1,168 @@
+@page "/settings"
+@implements IDisposable
+@inject GameEffects Effects
+
+<PageTitle>Settings · Sovereign 10</PageTitle>
+
+<div class="page-head">
+    <h1 class="page-title">Settings</h1>
+    <p class="hint m-0">@SavedNote</p>
+</div>
+
+<div class="settings-grid">
+    <section class="panel" aria-labelledby="look-title">
+        <h2 id="look-title" class="panel-title">Look</h2>
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Theme</div>
+                <div class="hint">Match your device, or choose light or dark.</div>
+            </div>
+            <div class="segmented" role="group" aria-label="Theme">
+                @foreach (var option in ThemeOptions)
+                {
+                    <button type="button" class="seg" aria-pressed="@Aria(S.Theme == option.Value)"
+                            @onclick="() => SetTheme(option.Value)">@option.Label</button>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="panel" aria-labelledby="sound-title">
+        <h2 id="sound-title" class="panel-title">Sound &amp; feel</h2>
+
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Music</div>
+                <div class="hint">An adventure theme on the map that turns into a battle anthem when the dice roll. Starts after your first click.</div>
+            </div>
+            <button type="button" class="switch" role="switch" aria-checked="@Aria(S.Music)" aria-label="Music"
+                    @onclick="ToggleMusic"><span class="knob"></span></button>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-text">
+                <label class="setting-name" for="volume">Music volume · @S.MusicVolume%</label>
+                <input id="volume" class="volume" type="range" min="0" max="100" step="5"
+                       value="@S.MusicVolume" disabled="@(!S.Music)" @onchange="OnVolumeAsync" />
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Sound effects</div>
+                <div class="hint">Dice, hits, conquests and fanfares.</div>
+            </div>
+            <div class="setting-actions">
+                <button type="button" class="btn-game btn-white btn-sm" disabled="@(!S.Sound)"
+                        @onclick="TestSound">Test</button>
+                <button type="button" class="switch" role="switch" aria-checked="@Aria(S.Sound)" aria-label="Sound effects"
+                        @onclick="ToggleSound"><span class="knob"></span></button>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Haptics</div>
+                <div class="hint">Phone vibrations when you are hit or conquer. Phones only.</div>
+            </div>
+            <div class="setting-actions">
+                <button type="button" class="btn-game btn-white btn-sm" disabled="@(!S.Haptics)"
+                        @onclick="TestHaptics">Test</button>
+                <button type="button" class="switch" role="switch" aria-checked="@Aria(S.Haptics)" aria-label="Haptics"
+                        @onclick="ToggleHaptics"><span class="knob"></span></button>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel" aria-labelledby="play-title">
+        <h2 id="play-title" class="panel-title">Gameplay</h2>
+
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Replay speed</div>
+                <div class="hint">How fast other generals' moves play out.</div>
+            </div>
+            <div class="segmented" role="group" aria-label="Replay speed">
+                @foreach (var option in ReplayOptions)
+                {
+                    <button type="button" class="seg" aria-pressed="@Aria(S.Replay == option.Value)"
+                            @onclick="() => SetReplay(option.Value)">@option.Label</button>
+                }
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Live commentary</div>
+                <div class="hint">The AI war correspondent under the map.</div>
+            </div>
+            <button type="button" class="switch" role="switch" aria-checked="@Aria(S.Commentary)" aria-label="Live commentary"
+                    @onclick="ToggleCommentary"><span class="knob"></span></button>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Reset</div>
+                <div class="hint">Go back to the default settings.</div>
+            </div>
+            <button type="button" class="btn-game btn-white btn-sm" @onclick="ResetAll">Reset</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    private static readonly (string Label, ThemeMode Value)[] ThemeOptions =
+    {
+        ("Device", ThemeMode.System),
+        ("Light", ThemeMode.Light),
+        ("Dark", ThemeMode.Dark)
+    };
+
+    private static readonly (string Label, ReplaySpeed Value)[] ReplayOptions =
+    {
+        ("Normal", ReplaySpeed.Normal),
+        ("Fast", ReplaySpeed.Fast)
+    };
+
+    private PlayerSettings S => Effects.Settings;
+
+    private string SavedNote => Effects.IsSignedIn
+        ? "Changes save automatically to your account, so they follow you to any device."
+        : "Changes save on this device. Log in to keep them on your account.";
+
+    protected override void OnInitialized() => Effects.Changed += OnEffectsChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Effects.InitAsync();
+    }
+
+    private Task SetTheme(ThemeMode theme) => Effects.UpdateAsync(s => s with { Theme = theme });
+
+    private Task SetReplay(ReplaySpeed replay) => Effects.UpdateAsync(s => s with { Replay = replay });
+
+    private Task ToggleMusic() => Effects.UpdateAsync(s => s with { Music = !s.Music });
+
+    private Task ToggleSound() => Effects.UpdateAsync(s => s with { Sound = !s.Sound });
+
+    private Task ToggleHaptics() => Effects.UpdateAsync(s => s with { Haptics = !s.Haptics });
+
+    private Task ToggleCommentary() => Effects.UpdateAsync(s => s with { Commentary = !s.Commentary });
+
+    private Task ResetAll() => Effects.UpdateAsync(_ => PlayerSettings.Default);
+
+    private Task TestSound() => Effects.PlayAsync("dice");
+
+    private Task TestHaptics() => Effects.VibrateAsync(60, 80, 60);
+
+    private Task OnVolumeAsync(ChangeEventArgs e) =>
+        int.TryParse(e.Value?.ToString(), out var volume)
+            ? Effects.UpdateAsync(s => s with { MusicVolume = volume })
+            : Task.CompletedTask;
+
+    private void OnEffectsChanged() => InvokeAsync(StateHasChanged);
+
+    private static string Aria(bool value) => value ? "true" : "false";
+
+    public void Dispose() => Effects.Changed -= OnEffectsChanged;
+}
