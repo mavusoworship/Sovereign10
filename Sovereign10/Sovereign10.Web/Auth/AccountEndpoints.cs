@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
+using Sovereign10.Domain.Admin;
 using Sovereign10.Domain.Users;
+using Sovereign10.Web.Admin;
 
 namespace Sovereign10.Web.Auth;
 
@@ -47,7 +49,7 @@ public static class AccountEndpoints
     }
 
     private static async Task<IResult> RegisterAsync(
-        [FromForm] RegisterForm form, AccountService accounts, HttpContext http, CancellationToken ct)
+        [FromForm] RegisterForm form, AccountService accounts, AdminService admin, HttpContext http, CancellationToken ct)
     {
         var result = await accounts.RegisterAsync(form.Username, form.Email, form.Password, form.ConfirmPassword, ct);
 
@@ -60,12 +62,12 @@ public static class AccountEndpoints
             return Results.LocalRedirect("/register" + query);
         }
 
-        await SignInAsync(http, result.User!);
+        await SignInAsync(http, result.User!, admin.IsAdminEmail(result.User!.Email));
         return Results.LocalRedirect(SafeReturnUrl(form.ReturnUrl));
     }
 
     private static async Task<IResult> LoginAsync(
-        [FromForm] LoginForm form, AccountService accounts, HttpContext http, CancellationToken ct)
+        [FromForm] LoginForm form, AccountService accounts, AdminService admin, HttpContext http, CancellationToken ct)
     {
         var result = await accounts.LoginAsync(form.Email, form.Password, ct);
 
@@ -77,7 +79,7 @@ public static class AccountEndpoints
             return Results.LocalRedirect("/login" + query);
         }
 
-        await SignInAsync(http, result.User!);
+        await SignInAsync(http, result.User!, admin.IsAdminEmail(result.User!.Email));
         return Results.LocalRedirect(SafeReturnUrl(form.ReturnUrl));
     }
 
@@ -109,7 +111,7 @@ public static class AccountEndpoints
         return Results.LocalRedirect("/");
     }
 
-    private static Task SignInAsync(HttpContext http, User user)
+    private static Task SignInAsync(HttpContext http, User user, bool isAdmin)
     {
         var claims = new List<Claim>
         {
@@ -117,6 +119,7 @@ public static class AccountEndpoints
             new(ClaimTypes.Name, user.Username),
             new(ClaimTypes.Email, user.Email)
         };
+        if (isAdmin) claims.Add(new Claim(ClaimTypes.Role, AdminRules.RoleName));
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
 
         return http.SignInAsync(

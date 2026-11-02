@@ -25,4 +25,5 @@ public interface IBattleNarrator
 {
     bool IsEnabled { get; }
     Task<string?> NarrateAsync(CommentaryMoment moment, CancellationToken ct = default);
+    Task<string?> WriteWarReportAsync(WarSummary summary, CancellationToken ct = default);
 }

@@ -1,0 +1,292 @@
+@page "/admin"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = "Admin")]
+@inject IAdminClient AdminApi
+
+<PageTitle>Admin · Sovereign 10</PageTitle>
+
+<AuthorizeView Policy="Admin">
+    <NotAuthorized>
+        <div class="panel"><p class="m-0">This area is for administrators only.</p></div>
+    </NotAuthorized>
+    <Authorized>
+        <div class="page-head d-flex flex-wrap align-items-end gap-3">
+            <div>
+                <span class="eyebrow">COMMAND CENTRE</span>
+                <h1 class="page-title">Admin dashboard</h1>
+                <p class="hint m-0">Every action here is checked on the server and written to the audit log.</p>
+            </div>
+            <button type="button" class="btn-game btn-white ms-auto" @onclick="LoadAllAsync">Refresh</button>
+        </div>
+
+        @if (_message is not null)
+        {
+            <div class="alert @(_messageIsError ? "alert-danger" : "alert-success") fw-bold" role="status">@_message</div>
+        }
+
+        @if (_overview is { } o)
+        {
+            <div class="stats-strip">
+                <div class="panel stat-card"><div class="stat-value">@o.Players</div><div class="stat-label">PLAYERS</div></div>
+                <div class="panel stat-card"><div class="stat-value">@o.Wars</div><div class="stat-label">WARS</div></div>
+                <div class="panel stat-card"><div class="stat-value">@o.InProgress</div><div class="stat-label">IN PROGRESS</div></div>
+                <div class="panel stat-card"><div class="stat-value">@o.Won / @o.Lost</div><div class="stat-label">WON / LOST</div></div>
+                <div class="panel stat-card"><div class="stat-value">@o.StartedToday</div><div class="stat-label">STARTED (24H)</div></div>
+                <div class="panel stat-card"><div class="stat-value">@o.WatchingNow</div><div class="stat-label">WATCHING NOW</div></div>
+                <div class="panel stat-card"><div class="stat-value">@AiShare(o)</div><div class="stat-label">AI COMMENTARY</div></div>
+            </div>
+            <p class="hint">
+                AI model: <strong>@(o.AiModel ?? "not configured")</strong> ·
+                @o.AiLines AI lines and @o.TemplateLines built-in lines since the server started
+                @if (o.LastAiError is not null)
+                {
+                    <span> · last AI issue: @o.LastAiError</span>
+                }
+            </p>
+        }
+
+        <div class="admin-grid">
+            <section class="panel" aria-labelledby="players-title">
+                <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+                    <h2 id="players-title" class="panel-title m-0">Players</h2>
+                    <input class="form-control ms-auto admin-search" placeholder="Search name or email" aria-label="Search players"
+                           @bind="_userSearch" @bind:event="oninput" @bind:after="LoadUsersAsync" />
+                </div>
+
+                @if (_users is null)
+                {
+                    <p class="m-0">Loading…</p>
+                }
+                else if (_users.Count == 0)
+                {
+                    <p class="m-0">No players found.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="table-game">
+                            <thead>
+                                <tr>
+                                    <th>Player</th>
+                                    <th>Joined</th>
+                                    <th class="num">Wars</th>
+                                    <th>Status</th>
+                                    <th><span class="visually-hidden">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var u in _users)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="fw-bold">@u.Username @(u.IsMe ? "(you)" : "")</div>
+                                            <div class="small text-muted">@u.Email</div>
+                                        </td>
+                                        <td class="small">@u.JoinedUtc.ToLocalTime().ToString("d MMM yyyy")</td>
+                                        <td class="num">@u.Wars</td>
+                                        <td>
+                                            @if (u.IsAdmin)
+                                            {
+                                                <span class="pill pill-gold">Admin</span>
+                                            }
+                                            else if (u.IsDisabled)
+                                            {
+                                                <span class="pill pill-red">Suspended</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="pill pill-green">Active</span>
+                                            }
+                                        </td>
+                                        <td class="num text-nowrap">
+                                            @if (!u.IsAdmin && !u.IsMe)
+                                            {
+                                                <button type="button" class="btn-game btn-sm @(u.IsDisabled ? "btn-green" : "btn-red")"
+                                                        disabled="@_busy" @onclick="() => ToggleSuspendAsync(u)">
+                                                    @(u.IsDisabled ? "Restore" : "Suspend")
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <section class="panel" aria-labelledby="wars-title">
+                <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+                    <h2 id="wars-title" class="panel-title m-0">Wars</h2>
+                    <input class="form-control ms-auto admin-search" placeholder="Search player or nation" aria-label="Search wars"
+                           @bind="_gameSearch" @bind:event="oninput" @bind:after="LoadGamesAsync" />
+                </div>
+                <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter wars by status">
+                    @foreach (var option in StatusOptions)
+                    {
+                        <button type="button" class="pill pill-btn filter" aria-pressed="@(option.Value == _status ? "true" : "false")"
+                                @onclick="() => PickStatusAsync(option.Value)">@option.Label</button>
+                    }
+                </div>
+
+                @if (_games is null)
+                {
+                    <p class="m-0">Loading…</p>
+                }
+                else if (_games.Count == 0)
+                {
+                    <p class="m-0">No wars found.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="table-game">
+                            <thead>
+                                <tr>
+                                    <th>Player</th>
+                                    <th class="num">Round</th>
+                                    <th>Status</th>
+                                    <th>Last played</th>
+                                    <th><span class="visually-hidden">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var g in _games)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="fw-bold">@g.OwnerName</div>
+                                            <div class="small text-muted">as @g.StartingCountry · @g.CountriesHeld/10</div>
+                                        </td>
+                                        <td class="num">@g.Round</td>
+                                        <td><span class="@StatusPill(g.Status)">@g.Status</span></td>
+                                        <td class="small">@g.UpdatedAtUtc.ToLocalTime().ToString("g")</td>
+                                        <td class="num text-nowrap">
+                                            <a class="btn-game btn-sm btn-white" href="/games/@g.Id">Watch</a>
+                                            @if (_confirmDelete == g.Id)
+                                            {
+                                                <button type="button" class="btn-game btn-sm btn-red" disabled="@_busy" @onclick="() => DeleteAsync(g)">Confirm</button>
+                                                <button type="button" class="btn-game btn-sm btn-white" @onclick="CancelDelete">Cancel</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="btn-game btn-sm btn-white" @onclick="() => AskDelete(g.Id)">Delete</button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <section class="panel" aria-labelledby="audit-title">
+            <h2 id="audit-title" class="panel-title">Audit log</h2>
+            @if (_actions is null || _actions.Count == 0)
+            {
+                <p class="m-0 hint">No admin actions yet.</p>
+            }
+            else
+            {
+                <ul class="audit-list">
+                    @foreach (var a in _actions)
+                    {
+                        <li>
+                            <span class="small text-muted">@a.AtUtc.ToLocalTime().ToString("g")</span>
+                            <strong>@a.AdminName</strong> @a.Action.ToLowerInvariant(): @a.Target
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private static readonly (string Label, string? Value)[] StatusOptions =
+    {
+        ("All", null),
+        ("In progress", "InProgress"),
+        ("Won", "Won"),
+        ("Lost", "Lost")
+    };
+
+    private AdminOverviewDto? _overview;
+    private IReadOnlyList<AdminUserDto>? _users;
+    private IReadOnlyList<AdminGameDto>? _games;
+    private IReadOnlyList<AdminActionDto>? _actions;
+    private string _userSearch = "";
+    private string _gameSearch = "";
+    private string? _status;
+    private string? _confirmDelete;
+    private string? _message;
+    private bool _messageIsError;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await AdminApi.IsAdminAsync()) await LoadAllAsync();
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _overview = await AdminApi.GetOverviewAsync();
+        await LoadUsersAsync();
+        await LoadGamesAsync();
+        _actions = await AdminApi.GetRecentActionsAsync();
+    }
+
+    private async Task LoadUsersAsync() => _users = await AdminApi.GetUsersAsync(_userSearch);
+
+    private async Task LoadGamesAsync() => _games = await AdminApi.GetGamesAsync(_gameSearch, _status);
+
+    private Task PickStatusAsync(string? status)
+    {
+        _status = status;
+        return LoadGamesAsync();
+    }
+
+    private void AskDelete(string gameId) => _confirmDelete = gameId;
+
+    private void CancelDelete() => _confirmDelete = null;
+
+    private async Task ToggleSuspendAsync(AdminUserDto user)
+    {
+        _busy = true;
+        var problem = await AdminApi.SetSuspendedAsync(user.Id, !user.IsDisabled);
+        Show(problem, problem is null ? $"{user.Username} has been {(user.IsDisabled ? "restored" : "suspended")}." : null);
+        await LoadAllAsync();
+        _busy = false;
+    }
+
+    private async Task DeleteAsync(AdminGameDto game)
+    {
+        _busy = true;
+        var problem = await AdminApi.DeleteGameAsync(game.Id);
+        Show(problem, problem is null ? $"{game.OwnerName}'s war was deleted." : null);
+        _confirmDelete = null;
+        await LoadAllAsync();
+        _busy = false;
+    }
+
+    private void Show(string? problem, string? success)
+    {
+        _messageIsError = problem is not null;
+        _message = problem ?? success;
+    }
+
+    private static string AiShare(AdminOverviewDto o)
+    {
+        var total = o.AiLines + o.TemplateLines;
+        return total == 0 ? "–" : $"{(int)Math.Round(100.0 * o.AiLines / total)}%";
+    }
+
+    private static string StatusPill(string status) => status switch
+    {
+        "Won" => "pill pill-green",
+        "Lost" => "pill pill-red",
+        _ => "pill"
+    };
+}

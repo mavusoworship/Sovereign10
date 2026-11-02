@@ -20,6 +20,7 @@ public static class AccountErrors
     public const string EmailTaken = "email-taken";
     public const string InvalidLogin = "login";
     public const string InvalidResetLink = "reset-link";
+    public const string AccountDisabled = "disabled";
 
     private static readonly IReadOnlyDictionary<string, string> Messages = new Dictionary<string, string>
     {
@@ -30,7 +31,8 @@ public static class AccountErrors
         [UsernameTaken] = "That username is already taken.",
         [EmailTaken] = "An account with that email already exists. Try logging in.",
         [InvalidLogin] = "Incorrect email or password.",
-        [InvalidResetLink] = "This reset link is invalid, has already been used, or has expired. Request a new one."
+        [InvalidResetLink] = "This reset link is invalid, has already been used, or has expired. Request a new one.",
+        [AccountDisabled] = "This account has been suspended by an administrator."
     };
 
     public static string? MessageFor(string? code) =>

@@ -161,6 +161,29 @@ public sealed class GameRepository : IGameRepository
             .ToList();
     }
 
+    public async Task<GameCounts> CountAsync(DateTime sinceUtc, CancellationToken ct = default)
+    {
+        var total = await _games.CountDocumentsAsync(FilterDefinition<GameDocument>.Empty, cancellationToken: ct);
+        var inProgress = await _games.CountDocumentsAsync(g => g.Status == GameStatus.InProgress, cancellationToken: ct);
+        var won = await _games.CountDocumentsAsync(g => g.Status == GameStatus.Won, cancellationToken: ct);
+        var lost = await _games.CountDocumentsAsync(g => g.Status == GameStatus.Lost, cancellationToken: ct);
+        var today = await _games.CountDocumentsAsync(g => g.CreatedAtUtc >= sinceUtc, cancellationToken: ct);
+        return new GameCounts(total, inProgress, won, lost, today);
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> CountByOwnerAsync(IReadOnlyCollection<string> ownerUserIds,
+        CancellationToken ct = default)
+    {
+        if (ownerUserIds.Count == 0) return new Dictionary<string, int>();
+
+        var groups = await _games.Aggregate()
+            .Match(Builders<GameDocument>.Filter.In(g => g.OwnerUserId, ownerUserIds))
+            .Group(g => g.OwnerUserId, group => new { Owner = group.Key, Count = group.Count() })
+            .ToListAsync(ct);
+
+        return groups.ToDictionary(g => g.Owner, g => g.Count);
+    }
+
     public async Task<bool> DeleteAsync(string gameId, string ownerUserId, CancellationToken ct = default)
     {
         var result = await _games.DeleteOneAsync(g => g.Id == gameId && g.OwnerUserId == ownerUserId, ct);

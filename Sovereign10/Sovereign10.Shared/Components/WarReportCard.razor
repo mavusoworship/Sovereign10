@@ -1,0 +1,30 @@
+<article class="war-report" aria-live="polite">
+    <div class="paper-masthead">
+        <span class="paper-name">THE SOVEREIGN TIMES</span>
+        @if (Report is { IsAi: true })
+        {
+            <span class="ai-badge paper-ai" title="Written by AI from the real events of this war">AI</span>
+        }
+    </div>
+
+    @if (Report is null)
+    {
+        <p class="paper-waiting">The correspondents are writing the story of this war…</p>
+    }
+    else
+    {
+        <div>
+            <h3 class="paper-headline">@Report.Headline</h3>
+            <div class="paper-body">
+                @foreach (var paragraph in Report.Paragraphs)
+                {
+                    <p>@paragraph</p>
+                }
+            </div>
+        </div>
+    }
+</article>
+
+@code {
+    [Parameter] public WarReportDto? Report { get; set; }
+}

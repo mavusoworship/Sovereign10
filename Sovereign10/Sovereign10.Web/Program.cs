@@ -1,13 +1,17 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
 using Sovereign10.Data;
+using Sovereign10.Data.Admin;
 using Sovereign10.Data.Commentary;
 using Sovereign10.Data.Countries;
 using Sovereign10.Data.Games;
 using Sovereign10.Data.Users;
+using Sovereign10.Domain.Admin;
 using Sovereign10.Domain.Commentary;
 using Sovereign10.Domain.Countries;
 using Sovereign10.Domain.Gameplay;
@@ -15,6 +19,7 @@ using Sovereign10.Domain.Npc;
 using Sovereign10.Domain.Users;
 using Sovereign10.Shared.Contracts;
 using Sovereign10.Shared.Services;
+using Sovereign10.Web.Admin;
 using Sovereign10.Web.Auth;
 using Sovereign10.Web.Commentary;
 using Sovereign10.Web.Components;
@@ -65,6 +70,12 @@ builder.Services.AddSingleton<GameLocks>();
 builder.Services.AddSingleton<GameService>();
 builder.Services.AddScoped<IGameClient, ServerGameClient>();
 builder.Services.AddScoped<IAccountClient, ServerAccountClient>();
+
+builder.Services.AddSingleton(builder.Configuration.GetSection("Admin").Get<AdminSettings>() ?? new AdminSettings());
+builder.Services.AddSingleton<AdminAuditRepository>();
+builder.Services.AddSingleton<IAdminAuditRepository>(sp => sp.GetRequiredService<AdminAuditRepository>());
+builder.Services.AddSingleton<AdminService>();
+builder.Services.AddScoped<IAdminClient, ServerAdminClient>();
 builder.Services.AddScoped<GameEffects>();
 
 // Live updates: SignalR hub + notifier that tracks viewers and pushes changes
@@ -79,6 +90,7 @@ builder.Services.AddSingleton(commentarySettings);
 builder.Services.AddHttpClient(GeminiNarrator.HttpClientName);
 builder.Services.AddSingleton<CommentaryRepository>();
 builder.Services.AddSingleton<ICommentaryRepository>(sp => sp.GetRequiredService<CommentaryRepository>());
+builder.Services.AddSingleton<IWarReportRepository, WarReportRepository>();
 builder.Services.AddSingleton<CommentaryStats>();
 builder.Services.AddSingleton<GeminiNarrator>();
 builder.Services.AddSingleton<IBattleNarrator>(sp => sp.GetRequiredService<GeminiNarrator>());
@@ -108,6 +120,38 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 context.Response.Redirect(context.RedirectUri);
             return Task.CompletedTask;
         };
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            const string checkedKey = "s10.checked";
+            var now = DateTimeOffset.UtcNow;
+
+            if (context.Properties.Items.TryGetValue(checkedKey, out var last)
+                && long.TryParse(last, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ticks)
+                && now.UtcTicks - ticks < TimeSpan.FromMinutes(5).Ticks)
+                return;
+
+            try
+            {
+                var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                var user = userId is null ? null : await users.GetByIdAsync(userId);
+
+                if (user is null || user.IsDisabled)
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return;
+                }
+
+                context.Properties.Items[checkedKey] = now.UtcTicks.ToString(CultureInfo.InvariantCulture);
+                context.ShouldRenew = true;
+            }
+            catch (Exception ex)
+            {
+                context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>()
+                    .LogWarning(ex, "Could not re-check a signed-in player.");
+            }
+        };
         options.Events.OnRedirectToAccessDenied = context =>
         {
             if (context.Request.Path.StartsWithSegments("/api"))
@@ -117,7 +161,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             return Task.CompletedTask;
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy(AdminRules.PolicyName, policy => policy.RequireRole(AdminRules.RoleName)));
 builder.Services.AddCascadingAuthenticationState();
 
 // Rate limiting: protects against password guessing and request flooding
@@ -145,6 +190,7 @@ app.Logger.LogInformation("Seeded {Count} countries into MongoDB.", seeded);
 
 await app.Services.GetRequiredService<UserRepository>().EnsureIndexesAsync();
 await app.Services.GetRequiredService<PasswordResetRepository>().EnsureIndexesAsync();
+await app.Services.GetRequiredService<AdminAuditRepository>().EnsureIndexesAsync();
 await app.Services.GetRequiredService<GameRepository>().EnsureIndexesAsync();
 await app.Services.GetRequiredService<CommentaryRepository>().EnsureIndexesAsync();
 
@@ -197,6 +243,7 @@ app.MapRazorComponents<App>()
 
 app.MapAccountEndpoints();
 app.MapGameEndpoints();
+app.MapAdminEndpoints();
 app.MapHub<GameHub>("/hubs/game");
 
 app.MapGet("/api/health/db", async (MongoDbContext db, IWebHostEnvironment env) =>

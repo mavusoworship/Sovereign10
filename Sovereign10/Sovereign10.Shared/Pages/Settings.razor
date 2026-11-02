@@ -1,6 +1,8 @@
 @page "/settings"
 @implements IDisposable
 @inject GameEffects Effects
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
 
 <PageTitle>Settings · Sovereign 10</PageTitle>
 
@@ -108,6 +110,40 @@
             <button type="button" class="btn-game btn-white btn-sm" @onclick="ResetAll">Reset</button>
         </div>
     </section>
+
+    <section class="panel" aria-labelledby="app-title">
+        <h2 id="app-title" class="panel-title">App</h2>
+        <div class="setting-row">
+            <div class="setting-text">
+                <div class="setting-name">Install Sovereign 10</div>
+                @switch (_install)
+                {
+                    case "installed":
+                        <div class="hint">Installed. Open it from your home screen or apps list.</div>
+                        break;
+                    case "available":
+                        <div class="hint">Add it to your home screen or desktop and play full screen, like a real app.</div>
+                        break;
+                    case "ios":
+                        <div>
+                            <div class="hint">On iPhone or iPad:</div>
+                            <ol class="install-steps hint">
+                                <li>Tap the Share button in Safari</li>
+                                <li>Choose <strong>Add to Home Screen</strong></li>
+                            </ol>
+                        </div>
+                        break;
+                    default:
+                        <div class="hint">Open this site in Chrome or Edge on your phone or computer, then use the browser menu: <strong>Install app</strong> or <strong>Add to Home screen</strong>.</div>
+                        break;
+                }
+            </div>
+            @if (_install == "available")
+            {
+                <button type="button" class="btn-game btn-gold btn-sm" @onclick="InstallAsync">Install</button>
+            }
+        </div>
+    </section>
 </div>
 
 @code {
@@ -132,9 +168,38 @@
 
     protected override void OnInitialized() => Effects.Changed += OnEffectsChanged;
 
+    private string _install = "unavailable";
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) await Effects.InitAsync();
+        if (!firstRender) return;
+        await Effects.InitAsync();
+        await RefreshInstallAsync();
+    }
+
+    private async Task RefreshInstallAsync()
+    {
+        try
+        {
+            _install = await JS.InvokeAsync<string>("s10Pwa.status");
+        }
+        catch (JSException)
+        {
+            _install = "unavailable";
+        }
+        StateHasChanged();
+    }
+
+    private async Task InstallAsync()
+    {
+        try
+        {
+            await JS.InvokeAsync<string>("s10Pwa.install");
+        }
+        catch (JSException)
+        {
+        }
+        await RefreshInstallAsync();
     }
 
     private Task SetTheme(ThemeMode theme) => Effects.UpdateAsync(s => s with { Theme = theme });

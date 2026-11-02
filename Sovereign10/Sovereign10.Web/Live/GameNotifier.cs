@@ -27,6 +27,10 @@ public sealed class GameNotifier : IGameUpdates
     public int ViewerCount(string gameId) =>
         _watchers.TryGetValue(gameId, out var watchers) ? watchers.Count : 0;
 
+    public int TotalViewers => _watchers.Values.Sum(w => w.Count);
+
+    public int WatchedGames => _watchers.Count;
+
     public void AddWatcher(string gameId, string watcherId, Func<GameUpdate, Task>? onUpdate)
     {
         _watchers.GetOrAdd(gameId, _ => new())[watcherId] = onUpdate;

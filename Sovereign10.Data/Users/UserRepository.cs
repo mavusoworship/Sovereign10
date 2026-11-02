@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using MongoDB.Bson;
 using MongoDB.Driver;
 using Sovereign10.Domain.Users;
 
@@ -124,6 +126,37 @@ public sealed class UserRepository : IUserRepository
         return result.MatchedCount == 1;
     }
 
+    public async Task<IReadOnlyList<User>> ListAsync(string? search, int limit = 50, CancellationToken ct = default)
+    {
+        var filter = Builders<UserDocument>.Filter.Empty;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = new BsonRegularExpression(Regex.Escape(search.Trim()), "i");
+            filter = Builders<UserDocument>.Filter.Or(
+                Builders<UserDocument>.Filter.Regex(u => u.Username, pattern),
+                Builders<UserDocument>.Filter.Regex(u => u.Email, pattern));
+        }
+
+        var documents = await _collection.Find(filter)
+            .SortByDescending(u => u.CreatedAtUtc)
+            .Limit(Math.Clamp(limit, 1, 200))
+            .ToListAsync(ct);
+
+        return documents.Select(d => ToDomain(d)!).ToList();
+    }
+
+    public Task<long> CountAsync(CancellationToken ct = default) =>
+        _collection.CountDocumentsAsync(Builders<UserDocument>.Filter.Empty, cancellationToken: ct);
+
+    public async Task<bool> SetDisabledAsync(string userId, bool disabled, CancellationToken ct = default)
+    {
+        var result = await _collection.UpdateOneAsync(
+            u => u.Id == userId,
+            Builders<UserDocument>.Update.Set(u => u.IsDisabled, disabled),
+            cancellationToken: ct);
+        return result.MatchedCount == 1;
+    }
+
     private static User? ToDomain(UserDocument? d) =>
-        d is null ? null : new User(d.Id, d.Username, d.Email, d.PasswordHash, d.CreatedAtUtc);
+        d is null ? null : new User(d.Id, d.Username, d.Email, d.PasswordHash, d.CreatedAtUtc, d.IsDisabled);
 }

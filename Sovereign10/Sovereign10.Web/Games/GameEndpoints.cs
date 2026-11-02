@@ -50,6 +50,12 @@ public static class GameEndpoints
             return Results.Ok(lines.Select(ServerGameClient.ToDto));
         });
 
+        api.MapGet("/{id}/report", async (string id, GameService games, CancellationToken ct) =>
+        {
+            var report = await games.GetWarReportAsync(id, ct);
+            return report is null ? Results.NotFound() : Results.Ok(ServerGameClient.ToDto(report));
+        });
+
         api.MapPost("/", (CreateGameRequest body, GameService games, ClaimsPrincipal user, CancellationToken ct) =>
             Handle(user, async userId =>
             {

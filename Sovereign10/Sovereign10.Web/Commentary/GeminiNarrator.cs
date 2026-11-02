@@ -42,19 +42,40 @@ public sealed class GeminiNarrator : IBattleNarrator
 
     public async Task<string?> NarrateAsync(CommentaryMoment moment, CancellationToken ct = default)
     {
+        var raw = await SendAsync(CommentaryPrompt.SystemInstruction, CommentaryPrompt.Build(moment), ct);
+        if (raw is null) return null;
+
+        var text = CommentaryText.Clean(raw);
+        if (text is null) _stats.RecordError("Gemini sent an empty or unusable reply.");
+        return text;
+    }
+
+    public async Task<string?> WriteWarReportAsync(WarSummary summary, CancellationToken ct = default)
+    {
+        var raw = await SendAsync(WarReportPrompt.SystemInstruction, WarReportPrompt.Build(summary), ct);
+        if (raw is not null && WarReportText.Parse(raw) is null)
+        {
+            _stats.RecordError("Gemini sent a war report that could not be used.");
+            return null;
+        }
+        return raw;
+    }
+
+    private async Task<string?> SendAsync(string systemInstruction, string prompt, CancellationToken ct)
+    {
         while (IsEnabled)
         {
             var index = Volatile.Read(ref _modelIndex);
             var model = _models[index];
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_settings.TimeoutSeconds, 3, 60)));
+            timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_settings.TimeoutSeconds * 2, 6, 90)));
 
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"{Endpoint}{model}:generateContent");
                 request.Headers.Add("x-goog-api-key", _settings.ApiKey);
-                request.Content = JsonContent.Create(BuildBody(moment));
+                request.Content = JsonContent.Create(BuildBody(systemInstruction, prompt));
 
                 using var response = await _httpFactory.CreateClient(HttpClientName).SendAsync(request, timeout.Token);
 
@@ -75,10 +96,10 @@ public sealed class GeminiNarrator : IBattleNarrator
                 }
 
                 var json = await response.Content.ReadFromJsonAsync<JsonElement>(timeout.Token);
-                var text = CommentaryText.Clean(ExtractText(json));
-                if (text is null)
+                var text = ExtractText(json);
+                if (string.IsNullOrWhiteSpace(text))
                 {
-                    _stats.RecordError("Gemini sent an empty or unusable reply.");
+                    _stats.RecordError("Gemini sent an empty reply.");
                     return null;
                 }
 
@@ -101,12 +122,12 @@ public sealed class GeminiNarrator : IBattleNarrator
         return null;
     }
 
-    private object BuildBody(CommentaryMoment moment)
+    private object BuildBody(string systemInstruction, string prompt)
     {
         var generation = new Dictionary<string, object>
         {
             ["temperature"] = 1.0,
-            ["maxOutputTokens"] = 1024,
+            ["maxOutputTokens"] = 2048,
             ["candidateCount"] = 1
         };
 
@@ -115,8 +136,8 @@ public sealed class GeminiNarrator : IBattleNarrator
 
         return new
         {
-            systemInstruction = new { parts = new[] { new { text = CommentaryPrompt.SystemInstruction } } },
-            contents = new[] { new { role = "user", parts = new[] { new { text = CommentaryPrompt.Build(moment) } } } },
+            systemInstruction = new { parts = new[] { new { text = systemInstruction } } },
+            contents = new[] { new { role = "user", parts = new[] { new { text = prompt } } } },
             generationConfig = generation
         };
     }

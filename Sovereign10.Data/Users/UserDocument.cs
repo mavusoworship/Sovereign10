@@ -24,6 +24,9 @@ internal sealed class UserDocument
     [BsonElement("createdAt")]
     public DateTime CreatedAtUtc { get; set; }
 
+    [BsonElement("disabled")]
+    public bool IsDisabled { get; set; }
+
     [BsonElement("settings"), BsonIgnoreIfNull]
     public SettingsDocument? Settings { get; set; }
 }

@@ -20,4 +20,8 @@ public interface IUserRepository
 
     Task<PlayerSettings?> GetSettingsAsync(string userId, CancellationToken ct = default);
     Task<bool> SaveSettingsAsync(string userId, PlayerSettings settings, CancellationToken ct = default);
+
+    Task<IReadOnlyList<User>> ListAsync(string? search, int limit = 50, CancellationToken ct = default);
+    Task<long> CountAsync(CancellationToken ct = default);
+    Task<bool> SetDisabledAsync(string userId, bool disabled, CancellationToken ct = default);
 }

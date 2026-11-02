@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -12,8 +12,10 @@ public sealed class User
     public string Email { get; }
     public string PasswordHash { get; }
     public DateTime CreatedAtUtc { get; }
+    public bool IsDisabled { get; }
 
-    public User(string id, string username, string email, string passwordHash, DateTime createdAtUtc)
+    public User(string id, string username, string email, string passwordHash, DateTime createdAtUtc,
+        bool isDisabled = false)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Id is required.", nameof(id));
         if (string.IsNullOrWhiteSpace(username)) throw new ArgumentException("Username is required.", nameof(username));
@@ -25,6 +27,7 @@ public sealed class User
         Email = email;
         PasswordHash = passwordHash;
         CreatedAtUtc = createdAtUtc;
+        IsDisabled = isDisabled;
     }
 
    

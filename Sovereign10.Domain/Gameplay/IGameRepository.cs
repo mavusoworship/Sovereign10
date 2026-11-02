@@ -16,6 +16,8 @@ public sealed record GameSummary(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc);
 
+public sealed record GameCounts(long Total, long InProgress, long Won, long Lost, long StartedToday);
+
 public sealed record GameQuery(
     string? OwnerUserId = null,
     GameStatus? Status = null,
@@ -26,7 +28,6 @@ public interface IGameRepository
 {
     Task<int> CreateAsync(GameSnapshot snapshot, IReadOnlyList<GameEvent> events, CancellationToken ct = default);
 
-    // Saves the new state only if nobody else saved since `expectedVersion`; returns the new version.
     Task<int> SaveAsync(GameSnapshot snapshot, IReadOnlyList<GameEvent> newEvents, int expectedVersion, CancellationToken ct = default);
 
     Task<StoredGame?> GetAsync(string gameId, CancellationToken ct = default);
@@ -36,6 +37,10 @@ public interface IGameRepository
     Task<IReadOnlyList<GameEvent>> GetEventsAsync(string gameId, int afterSequence = 0, int limit = 500, CancellationToken ct = default);
 
     Task<bool> DeleteAsync(string gameId, string ownerUserId, CancellationToken ct = default);
+
+    Task<GameCounts> CountAsync(DateTime sinceUtc, CancellationToken ct = default);
+
+    Task<IReadOnlyDictionary<string, int>> CountByOwnerAsync(IReadOnlyCollection<string> ownerUserIds, CancellationToken ct = default);
 }
 
 public sealed class GameConcurrencyException : Exception

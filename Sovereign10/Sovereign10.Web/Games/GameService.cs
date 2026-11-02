@@ -50,11 +50,13 @@ public sealed class GameService
     private readonly GameNotifier _notifier;
     private readonly CommentaryQueue _commentaryQueue;
     private readonly ICommentaryRepository _commentary;
+    private readonly IWarReportRepository _reports;
 
     public GameService(IGameRepository games, ICountryRepository countries, IDiceRoller dice,
         NpcTurnRunner npcs, GameLocks locks, GameNotifier notifier,
-        CommentaryQueue commentaryQueue, ICommentaryRepository commentary)
+        CommentaryQueue commentaryQueue, ICommentaryRepository commentary, IWarReportRepository reports)
     {
+        _reports = reports;
         _games = games;
         _countries = countries;
         _dice = dice;
@@ -103,8 +105,25 @@ public sealed class GameService
         if (!GameIds.IsValid(gameId)) return false;
 
         var deleted = await _games.DeleteAsync(gameId, userId, ct);
-        if (deleted) await _commentary.DeleteForGameAsync(gameId, ct);
+        if (deleted)
+        {
+            await _commentary.DeleteForGameAsync(gameId, ct);
+            await _reports.DeleteAsync(gameId, ct);
+        }
         return deleted;
+    }
+
+    public async Task<WarReport?> GetWarReportAsync(string gameId, CancellationToken ct = default)
+    {
+        if (!GameIds.IsValid(gameId)) return null;
+
+        var report = await _reports.GetAsync(gameId, ct);
+        if (report is not null) return report;
+
+        var game = await _games.GetAsync(gameId, ct);
+        if (game is not null && game.Snapshot.Status != GameStatus.InProgress)
+            _commentaryQueue.EnqueueReport(gameId);
+        return null;
     }
 
     public async Task<IReadOnlyList<CommentaryLine>> GetCommentaryAsync(string gameId, int limit = 20, CancellationToken ct = default) =>

@@ -90,6 +90,8 @@ public sealed record GameUpdate(string GameId, int LastSequence, int Viewers, bo
 
 public sealed record CommentaryDto(int AboutSequence, int Round, string Text, bool IsAi);
 
+public sealed record WarReportDto(string Headline, IReadOnlyList<string> Paragraphs, bool IsAi, DateTime CreatedAtUtc);
+
 public sealed record GameActionResult(bool Ok, string? Error, GameViewDto? Game)
 {
     public static GameActionResult Success(GameViewDto game) => new(true, null, game);

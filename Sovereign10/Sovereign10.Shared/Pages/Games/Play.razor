@@ -257,6 +257,13 @@ else
                 </div>
                 }
 
+                @if (_board.Status != "InProgress" && !_showFinale)
+                {
+                    <div class="panel">
+                        <WarReportCard Report="_report" />
+                    </div>
+                }
+
                 @if (_lastDice is { } dice)
                 {
                     <div class="@(_rolling ? "panel battle shaking" : "panel battle")">
@@ -372,6 +379,9 @@ else
                     </svg>
                     <h2 id="finale-title" class="finale-title">@(_board.Status == "Won" ? "WORLD CONQUERED!" : "EMPIRE FALLEN")</h2>
                     <p class="fw-bold">@FinaleText</p>
+                    <div class="finale-report">
+                        <WarReportCard Report="_report" />
+                    </div>
                     <div class="d-flex flex-wrap gap-2 justify-content-center">
                         <a class="btn-game btn-gold" href="/new-game">Play again</a>
                         <a class="btn-game btn-white" href="/my-games">My games</a>
@@ -402,6 +412,7 @@ else
     private IDisposable? _subscription;
     private CancellationTokenSource _delays = new();
     private List<CommentaryDto> _commentary = new();
+    private WarReportDto? _report;
     private int _playedThrough;
     private bool _loadingCommentary;
     private bool _commentaryAgain;
@@ -528,6 +539,7 @@ else
         _lastDice = null;
         _error = null;
         _commentary = new();
+        _report = null;
         _playedThrough = 0;
 
         _game = await Games.GetGameAsync(GameId);
@@ -546,6 +558,8 @@ else
             }
 
             _commentary = (await Games.GetCommentaryAsync(GameId)).ToList();
+            if (_game.Status != "InProgress")
+                _report = await Games.GetWarReportAsync(GameId);
 
             ResetForms();
             _viewers = Updates.ViewerCount(GameId);
@@ -596,7 +610,11 @@ else
         if (_disposed) return;
         _viewers = update.Viewers;
         if (update.HasCommentary)
+        {
             await LoadCommentaryAsync();
+            if (_report is null && (_board?.Status != "InProgress" || _game?.Status != "InProgress"))
+                _report = await Games.GetWarReportAsync(GameId);
+        }
         if (update.LastSequence > _lastQueued)
             await FetchNewEventsAsync();
         StateHasChanged();

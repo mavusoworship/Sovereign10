@@ -86,6 +86,16 @@ public sealed class ServerGameClient : IGameClient
         return lines.Select(ToDto).ToList();
     }
 
+    public async Task<WarReportDto?> GetWarReportAsync(string gameId)
+    {
+        var report = await _service.GetWarReportAsync(gameId);
+        return report is null ? null : ToDto(report);
+    }
+
+    public static WarReportDto ToDto(WarReport report) =>
+        new(report.Headline, report.Story.Split("\n\n", StringSplitOptions.RemoveEmptyEntries),
+            report.Source == CommentarySource.Ai, report.CreatedAtUtc);
+
     public static CommentaryDto ToDto(CommentaryLine line) =>
         new(line.AboutSequence, line.Round, line.Text, line.Source == CommentarySource.Ai);
 

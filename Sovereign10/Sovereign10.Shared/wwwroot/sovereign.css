@@ -947,3 +947,62 @@ a:hover { color: #1E3A8A; }
 :where(:root[data-theme="dark"]) .switch[aria-checked="true"] { background: var(--s10-green); }
 :where(:root[data-theme="dark"]) .seg { background: #2A3A68; color: #F4F7FF; }
 :where(:root[data-theme="dark"]) .seg[aria-pressed="true"] { background: var(--s10-gold); color: #1E2A4A; }
+
+/* ==========================================================
+   Admin dashboard and app install
+   ========================================================== */
+
+.admin-grid { display: grid; gap: 22px; grid-template-columns: 1fr; }
+@media (min-width: 1200px) { .admin-grid { grid-template-columns: 1fr 1fr; } }
+.admin-search { max-width: 260px; }
+.audit-list { list-style: none; padding: 0; margin: 0; }
+.audit-list li { padding: 6px 0; border-bottom: 2px solid #E2E6F0; }
+.audit-list li:last-child { border-bottom: 0; }
+.audit-list .text-muted { margin-right: 8px; }
+
+.install-steps { margin: 8px 0 0; padding-left: 20px; }
+
+:where(:root[data-theme="dark"]) .audit-list li { border-color: #2C3A63; }
+
+/* ==========================================================
+   War report (The Sovereign Times)
+   ========================================================== */
+
+.finale { max-height: calc(100vh - 32px); overflow-y: auto; }
+.finale-report { margin: 4px 0 18px; text-align: left; }
+
+.war-report {
+    padding: 18px 20px;
+    border: 3px solid var(--s10-ink);
+    border-radius: 14px;
+    background: #FFFDF4;
+    color: #1B1B1B;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-weight: 400;
+}
+
+.paper-masthead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 3px double #1B1B1B;
+}
+.paper-name { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; letter-spacing: 0.18em; font-size: 15px; }
+.paper-ai { color: #A06A00; border-color: #A06A00; }
+.paper-headline {
+    margin: 0 0 10px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-weight: 700;
+    font-size: clamp(22px, 3vw, 30px);
+    line-height: 1.15;
+    color: #111;
+}
+.paper-body p { margin: 0 0 10px; font-size: 16px; line-height: 1.55; }
+.paper-body p:first-child::first-letter { float: left; font-size: 46px; line-height: 0.9; padding: 4px 6px 0 0; font-weight: 700; }
+.paper-body p:last-child { margin-bottom: 0; }
+.paper-waiting { margin: 0; font-style: italic; color: #555; }
+
+:where(:root[data-theme="dark"]) .war-report { background: #F4EFDF; color: #1B1B1B; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .paper-headline { color: #111; }

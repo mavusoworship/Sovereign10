@@ -85,6 +85,9 @@ public sealed class AccountService
         if (user is null || !_hasher.Verify(password, user.PasswordHash))
             return AccountResult.Fail(AccountErrors.InvalidLogin);
 
+        if (user.IsDisabled)
+            return AccountResult.Fail(AccountErrors.AccountDisabled);
+
         return AccountResult.Success(user);
     }
 
@@ -94,7 +97,7 @@ public sealed class AccountService
         if (!IsValidEmail(email)) return;
 
         var user = await _users.GetByEmailAsync(email, ct);
-        if (user is null) return;
+        if (user is null || user.IsDisabled) return;
 
         var now = DateTime.UtcNow;
         if (await _resets.HasRecentAsync(user.Id, now - PasswordResetTokens.Cooldown, ct)) return;

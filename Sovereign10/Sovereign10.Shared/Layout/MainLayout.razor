@@ -15,6 +15,9 @@
             <NavLink class="s10-navlink" href="new-game">New game</NavLink>
             <NavLink class="s10-navlink" href="my-games">My games</NavLink>
             <NavLink class="s10-navlink" href="settings">Settings</NavLink>
+            <AuthorizeView Policy="Admin">
+                <NavLink class="s10-navlink" href="admin">Admin</NavLink>
+            </AuthorizeView>
         </nav>
 
         <div class="s10-account">
