@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+**/secrets.json
+.git/
+.github/
+Sovereign10/Sovereign10/
+*.zip

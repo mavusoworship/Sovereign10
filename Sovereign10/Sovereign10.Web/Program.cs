@@ -4,6 +4,9 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.RateLimiting;
 using Sovereign10.Data;
 using Sovereign10.Data.Admin;
@@ -56,8 +59,18 @@ builder.Services.AddSingleton<IUserRepository>(sp => sp.GetRequiredService<UserR
 builder.Services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddSingleton<PasswordResetRepository>();
 builder.Services.AddSingleton<IPasswordResetRepository>(sp => sp.GetRequiredService<PasswordResetRepository>());
-builder.Services.AddSingleton(builder.Configuration.GetSection("Email").Get<EmailSettings>() ?? new EmailSettings());
-builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+var emailSettings = builder.Configuration.GetSection("Email").Get<EmailSettings>() ?? new EmailSettings();
+builder.Services.AddSingleton(emailSettings);
+builder.Services.AddHttpClient(BrevoEmailSender.HttpClientName);
+if (emailSettings.UsesBrevo)
+    builder.Services.AddSingleton<IEmailSender, BrevoEmailSender>();
+else
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+builder.Services.AddDataProtection().SetApplicationName("Sovereign10");
+builder.Services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
+    new ConfigureOptions<KeyManagementOptions>(options =>
+        options.XmlRepository = new MongoKeyRepository(sp.GetRequiredService<MongoDbContext>())));
 builder.Services.AddSingleton<AccountService>();
 
 // Games: storage, dice, NPC brain and the service that ties them together
