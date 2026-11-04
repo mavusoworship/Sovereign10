@@ -70,6 +70,8 @@ builder.Services.AddSingleton<GameLocks>();
 builder.Services.AddSingleton<GameService>();
 builder.Services.AddScoped<IGameClient, ServerGameClient>();
 builder.Services.AddScoped<IAccountClient, ServerAccountClient>();
+builder.Services.AddSingleton<PlayerStatsService>();
+builder.Services.AddScoped<IPlayerClient, ServerPlayerClient>();
 
 builder.Services.AddSingleton(builder.Configuration.GetSection("Admin").Get<AdminSettings>() ?? new AdminSettings());
 builder.Services.AddSingleton<AdminAuditRepository>();
@@ -244,6 +246,7 @@ app.MapRazorComponents<App>()
 app.MapAccountEndpoints();
 app.MapGameEndpoints();
 app.MapAdminEndpoints();
+app.MapPlayerEndpoints();
 app.MapHub<GameHub>("/hubs/game");
 
 app.MapGet("/api/health/db", async (MongoDbContext db, IWebHostEnvironment env) =>

@@ -184,6 +184,46 @@ public sealed class GameRepository : IGameRepository
         return groups.ToDictionary(g => g.Owner, g => g.Count);
     }
 
+    public async Task<IReadOnlyList<PlayerRecord>> GetPlayerRecordsAsync(DateTime? sinceUtc, CancellationToken ct = default)
+    {
+        static BsonDocument CountWhen(string status) =>
+            new("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$status", status }), 1, 0 }));
+
+        var match = sinceUtc is { } since
+            ? new BsonDocument("updatedAt", new BsonDocument("$gte", since))
+            : new BsonDocument();
+
+        var stages = new[]
+        {
+            new BsonDocument("$match", match),
+            new BsonDocument("$sort", new BsonDocument("updatedAt", 1)),
+            new BsonDocument("$group", new BsonDocument
+            {
+                { "_id", "$ownerUserId" },
+                { "name", new BsonDocument("$last", "$ownerName") },
+                { "wars", new BsonDocument("$sum", 1) },
+                { "won", CountWhen(nameof(GameStatus.Won)) },
+                { "lost", CountWhen(nameof(GameStatus.Lost)) },
+                { "fastest", new BsonDocument("$min", new BsonDocument("$cond", new BsonArray
+                    { new BsonDocument("$eq", new BsonArray { "$status", nameof(GameStatus.Won) }), "$round", BsonNull.Value })) },
+                { "last", new BsonDocument("$max", "$updatedAt") }
+            })
+        };
+
+        using var cursor = await _games.AggregateAsync(
+            PipelineDefinition<GameDocument, BsonDocument>.Create(stages), cancellationToken: ct);
+        var documents = await cursor.ToListAsync(ct);
+
+        return documents.Select(d => new PlayerRecord(
+            d["_id"].AsString,
+            d["name"].IsString ? d["name"].AsString : "Unknown",
+            d["wars"].ToInt32(),
+            d["won"].ToInt32(),
+            d["lost"].ToInt32(),
+            d["fastest"].IsBsonNull ? null : d["fastest"].ToInt32(),
+            d["last"].ToUniversalTime())).ToList();
+    }
+
     public async Task<bool> DeleteAsync(string gameId, string ownerUserId, CancellationToken ct = default)
     {
         var result = await _games.DeleteOneAsync(g => g.Id == gameId && g.OwnerUserId == ownerUserId, ct);

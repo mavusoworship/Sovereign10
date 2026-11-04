@@ -10,6 +10,7 @@ public interface IUserRepository
 {
     Task<User?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<User?> GetByEmailAsync(string email, CancellationToken ct = default);
+    Task<User?> GetByUsernameAsync(string username, CancellationToken ct = default);
     Task<bool> EmailExistsAsync(string email, CancellationToken ct = default);
     Task<bool> UsernameExistsAsync(string username, CancellationToken ct = default);
 
@@ -24,4 +25,5 @@ public interface IUserRepository
     Task<IReadOnlyList<User>> ListAsync(string? search, int limit = 50, CancellationToken ct = default);
     Task<long> CountAsync(CancellationToken ct = default);
     Task<bool> SetDisabledAsync(string userId, bool disabled, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> GetDisabledIdsAsync(CancellationToken ct = default);
 }

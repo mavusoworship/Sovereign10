@@ -40,6 +40,15 @@ public sealed class UserRepository : IUserRepository
         return ToDomain(await _collection.Find(u => u.Email == normalised).FirstOrDefaultAsync(ct));
     }
 
+    public async Task<User?> GetByUsernameAsync(string username, CancellationToken ct = default)
+    {
+        var lower = username.Trim().ToLowerInvariant();
+        return ToDomain(await _collection.Find(u => u.UsernameLower == lower).FirstOrDefaultAsync(ct));
+    }
+
+    public async Task<IReadOnlyList<string>> GetDisabledIdsAsync(CancellationToken ct = default) =>
+        await _collection.Find(u => u.IsDisabled).Project(u => u.Id).ToListAsync(ct);
+
     public Task<bool> EmailExistsAsync(string email, CancellationToken ct = default)
     {
         var normalised = email.Trim().ToLowerInvariant();

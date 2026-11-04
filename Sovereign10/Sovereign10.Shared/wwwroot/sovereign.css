@@ -1006,3 +1006,31 @@ a:hover { color: #1E3A8A; }
 
 :where(:root[data-theme="dark"]) .war-report { background: #F4EFDF; color: #1B1B1B; border-color: #070C1C; }
 :where(:root[data-theme="dark"]) .paper-headline { color: #111; }
+
+/* ==========================================================
+   Leaderboard and profiles
+   ========================================================== */
+
+.rank-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 34px;
+    height: 34px;
+    padding: 0 6px;
+    border: 3px solid var(--s10-ink);
+    border-radius: 999px;
+    background: #fff;
+    font-family: var(--s10-display);
+    font-size: 17px;
+    color: var(--s10-ink);
+}
+.rank-badge.gold { background: var(--s10-gold); }
+.rank-badge.silver { background: #D9DEE8; }
+.rank-badge.bronze { background: #E7A56B; }
+
+.profile-avatar { width: 72px; height: 72px; font-size: 28px; background: var(--s10-gold); color: var(--s10-ink); }
+
+:where(:root[data-theme="dark"]) .rank-badge { background: #2A3A68; color: #F4F7FF; border-color: #070C1C; }
+:where(:root[data-theme="dark"]) .rank-badge.gold { background: var(--s10-gold); color: #1E2A4A; }
+:where(:root[data-theme="dark"]) .rank-badge.silver { background: #D9DEE8; color: #1E2A4A; }
+:where(:root[data-theme="dark"]) .rank-badge.bronze { background: #E7A56B; color: #1E2A4A; }

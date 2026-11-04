@@ -1,0 +1,119 @@
+@page "/leaderboard"
+@inject IPlayerClient Players
+
+<PageTitle>Hall of fame · Sovereign 10</PageTitle>
+
+<div class="page-head">
+    <span class="eyebrow">HALL OF FAME</span>
+    <h1 class="page-title">Leaderboard</h1>
+    <p class="hint m-0">The greatest generals of Sovereign 10. Click a name to see their record.</p>
+</div>
+
+<div class="panel">
+    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Ranking">
+        @foreach (var option in Categories)
+        {
+            <button type="button" class="pill pill-btn filter" aria-pressed="@(option.Value == _category ? "true" : "false")"
+                    @onclick="() => PickCategoryAsync(option.Value)">@option.Label</button>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+        <div class="segmented" role="group" aria-label="Period">
+            <button type="button" class="seg" aria-pressed="@(_period == "all" ? "true" : "false")" @onclick="AllTimeAsync">All time</button>
+            <button type="button" class="seg" aria-pressed="@(_period == "week" ? "true" : "false")" @onclick="ThisWeekAsync">This week</button>
+        </div>
+        <input class="form-control ms-auto admin-search" placeholder="Find a player" aria-label="Find a player"
+               @bind="_search" @bind:event="oninput" @bind:after="LoadAsync" />
+    </div>
+
+    <p class="hint">@CategoryHint</p>
+
+    @if (_entries is null)
+    {
+        <p class="m-0">Counting the medals…</p>
+    }
+    else if (_entries.Count == 0)
+    {
+        <p class="m-0">No generals qualify yet. <a href="/new-game">Start a war</a> and claim the top spot.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="table-game">
+                <thead>
+                    <tr>
+                        <th class="num">Rank</th>
+                        <th>General</th>
+                        <th>@CategoryLabel</th>
+                        <th class="num">Wars</th>
+                        <th class="num">Won</th>
+                        <th class="num">Lost</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _entries)
+                    {
+                        <tr>
+                            <td class="num"><span class="rank-badge @RankClass(e.Rank)">@e.Rank</span></td>
+                            <td class="fw-bold"><a href="/players/@Uri.EscapeDataString(e.Username)">@e.Username</a></td>
+                            <td>@e.Value</td>
+                            <td class="num">@e.Wars</td>
+                            <td class="num">@e.Won</td>
+                            <td class="num">@e.Lost</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly (string Label, string Value, string Hint)[] Categories =
+    {
+        ("Most victories", "Victories", "Ranked by wars won."),
+        ("Win rate", "WinRate", "Share of finished wars won. At least 3 finished wars to qualify."),
+        ("Fastest conquest", "FastestWin", "Fewest rounds needed to conquer all ten nations."),
+        ("Most wars", "MostWars", "The most battle-hardened generals.")
+    };
+
+    private IReadOnlyList<LeaderboardEntryDto>? _entries;
+    private string _category = "Victories";
+    private string _period = "all";
+    private string _search = "";
+
+    private string CategoryLabel => Categories.First(c => c.Value == _category).Label;
+
+    private string CategoryHint => Categories.First(c => c.Value == _category).Hint;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => _entries = await Players.GetLeaderboardAsync(_category, _period, _search);
+
+    private Task PickCategoryAsync(string category)
+    {
+        _category = category;
+        return LoadAsync();
+    }
+
+    private Task AllTimeAsync()
+    {
+        _period = "all";
+        return LoadAsync();
+    }
+
+    private Task ThisWeekAsync()
+    {
+        _period = "week";
+        return LoadAsync();
+    }
+
+    private static string RankClass(int rank) => rank switch
+    {
+        1 => "gold",
+        2 => "silver",
+        3 => "bronze",
+        _ => string.Empty
+    };
+}

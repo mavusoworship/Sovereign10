@@ -1,0 +1,113 @@
+@page "/players/{Username}"
+@inject IPlayerClient Players
+
+<PageTitle>@(_profile?.Username ?? "General") · Sovereign 10</PageTitle>
+
+@if (_loading)
+{
+    <div class="panel"><p class="m-0">Opening the service record…</p></div>
+}
+else if (_profile is null)
+{
+    <div class="panel"><p class="m-0">No general goes by that name. <a href="/leaderboard">Back to the leaderboard</a></p></div>
+}
+else
+{
+    <div>
+        <div class="page-head d-flex flex-wrap align-items-center gap-3">
+            <div class="commander-avatar profile-avatar" aria-hidden="true">@Initials(_profile.Username)</div>
+            <div>
+                <span class="eyebrow">SERVICE RECORD</span>
+                <h1 class="page-title">@_profile.Username</h1>
+                <p class="hint m-0">
+                    Enlisted @_profile.JoinedUtc.ToLocalTime().ToString("d MMMM yyyy")
+                    @if (_profile.VictoriesRank is { } rank)
+                    {
+                        <span> · <strong>#@rank</strong> for victories</span>
+                    }
+                </p>
+            </div>
+            <a class="btn-game btn-white ms-auto" href="/leaderboard">Leaderboard</a>
+        </div>
+
+        <div class="stats-strip">
+            <div class="panel stat-card"><div class="stat-value">@_profile.Wars</div><div class="stat-label">WARS</div></div>
+            <div class="panel stat-card"><div class="stat-value">@_profile.Won</div><div class="stat-label">WON</div></div>
+            <div class="panel stat-card"><div class="stat-value">@_profile.Lost</div><div class="stat-label">LOST</div></div>
+            <div class="panel stat-card"><div class="stat-value">@_profile.WinRate</div><div class="stat-label">WIN RATE</div></div>
+            <div class="panel stat-card"><div class="stat-value">@(_profile.FastestWinRounds?.ToString() ?? "–")</div><div class="stat-label">FASTEST WIN (ROUNDS)</div></div>
+            <div class="panel stat-card"><div class="stat-value">@_profile.MostNationsHeld<span style="font-size: 16px;">/10</span></div><div class="stat-label">MOST NATIONS HELD</div></div>
+        </div>
+
+        @if (_profile.FavouriteNation is not null)
+        {
+            <p class="hint">Favourite nation to start from: <strong>@_profile.FavouriteNation</strong></p>
+        }
+
+        <div class="panel">
+            <h2 class="panel-title">Recent wars</h2>
+            @if (_profile.RecentWars.Count == 0)
+            {
+                <p class="m-0">No wars yet.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="table-game">
+                        <thead>
+                            <tr>
+                                <th>Started as</th>
+                                <th class="num">Round</th>
+                                <th class="num">Nations</th>
+                                <th>Status</th>
+                                <th><span class="visually-hidden">Watch</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var g in _profile.RecentWars)
+                            {
+                                <tr>
+                                    <td class="fw-bold">@g.StartingCountry</td>
+                                    <td class="num">@g.Round</td>
+                                    <td class="num">@g.CountriesHeld / 10</td>
+                                    <td><span class="@StatusPill(g.Status)">@StatusLabel(g.Status)</span></td>
+                                    <td class="num"><a class="btn-game btn-sm btn-white" href="/games/@g.Id">@(g.Status == "InProgress" ? "Watch live" : "View")</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Username { get; set; } = "";
+
+    private PlayerProfileDto? _profile;
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _profile = await Players.GetProfileAsync(Username);
+        _loading = false;
+    }
+
+    private static string Initials(string name) =>
+        name[..Math.Min(2, name.Length)].ToUpperInvariant();
+
+    private static string StatusPill(string status) => status switch
+    {
+        "Won" => "pill pill-green",
+        "Lost" => "pill pill-red",
+        _ => "pill"
+    };
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "InProgress" => "In progress",
+        _ => status
+    };
+}

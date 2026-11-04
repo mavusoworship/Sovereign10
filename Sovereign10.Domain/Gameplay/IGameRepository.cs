@@ -41,6 +41,8 @@ public interface IGameRepository
     Task<GameCounts> CountAsync(DateTime sinceUtc, CancellationToken ct = default);
 
     Task<IReadOnlyDictionary<string, int>> CountByOwnerAsync(IReadOnlyCollection<string> ownerUserIds, CancellationToken ct = default);
+
+    Task<IReadOnlyList<PlayerRecord>> GetPlayerRecordsAsync(DateTime? sinceUtc, CancellationToken ct = default);
 }
 
 public sealed class GameConcurrencyException : Exception
