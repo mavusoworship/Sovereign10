@@ -24,21 +24,41 @@ export function init() {
 
     if (!started) {
         started = true;
-        const unlock = () => {
-            unlocked = true;
-            try {
-                const a = audio();
-                if (a && a.state === 'suspended') a.resume();
-            } catch { }
+        try {
+            if (navigator.audioSession) navigator.audioSession.type = 'playback';
+        } catch { }
+        UNLOCK_EVENTS.forEach(name => window.addEventListener(name, unlockAudio, { passive: true }));
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running') ctx.resume().catch(() => { });
             syncMusic();
-        };
-        window.addEventListener('pointerdown', unlock, { once: true });
-        window.addEventListener('keydown', unlock, { once: true });
-        document.addEventListener('visibilitychange', syncMusic);
+        });
         if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
     }
 
     return settings;
+}
+
+const UNLOCK_EVENTS = ['pointerup', 'touchend', 'click', 'keydown'];
+
+function unlockAudio() {
+    unlocked = true;
+    const a = audio();
+    if (!a) return;
+
+    try {
+        const silence = a.createBufferSource();
+        silence.buffer = a.createBuffer(1, 1, 22050);
+        silence.connect(a.destination);
+        silence.start(0);
+    } catch { }
+
+    const done = () => {
+        if (a.state === 'running') UNLOCK_EVENTS.forEach(name => window.removeEventListener(name, unlockAudio));
+        syncMusic();
+    };
+
+    if (a.state === 'running') done();
+    else a.resume().then(done, done);
 }
 
 export function apply(next) {

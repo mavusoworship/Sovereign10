@@ -6,7 +6,7 @@ namespace Sovereign10.Shared.Services;
 
 public sealed class GameEffects : IAsyncDisposable
 {
-    private const string ModulePath = "./_content/Sovereign10.Shared/js/effects.js";
+    private const string ModulePath = "./_content/Sovereign10.Shared/js/effects.js?v=3";
 
     private readonly IJSRuntime _js;
     private readonly IAccountClient _account;
