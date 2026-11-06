@@ -15,6 +15,13 @@ Run in Visual Studio with **Test → Run All Tests**, or `dotnet test` from the 
 | Personalities | Warlord / Fortress / Schemer behave differently on the same board, in-character quotes, war fatigue |
 | Commentary | Battle reports from real events, templates, prompt contents, AI reply cleaning, rate limiting |
 | Edge cases | Actions after game over, bad reinforcements and transfers, attacks on countries outside the game, game id validation |
+| War reports | War summary built from real events (won and lost wars), built-in story, prompt facts, AI article parsing and rejection |
+| Password resets | Token format and uniqueness, hashing, malformed tokens rejected, 30-minute lifetime, password rules |
+| Settings | Defaults, volume limits, unknown values fall back to defaults |
+| Admin | Admin email matching, admins cannot suspend themselves or other admins, suspended flag |
+| Leaderboard | Ranking order, shared ranks on ties, win-rate qualification, fastest conquest, limits |
+
+Total: **180 tests**. They also run in the Docker build, so a failing test stops a deployment.
 
 ## 2. Manual test checklist
 
@@ -36,6 +43,14 @@ Run in Visual Studio with **Test → Run All Tests**, or `dotnet test` from the 
 | 14 | Visit `/games/abc` | "That game does not exist" message |
 | 15 | `/api/health/db` and `/api/health/commentary` | MongoDB connected; AI enabled with line counts |
 | 16 | Remove the Gemini key and play | Commentary still appears (built-in lines), game never waits |
+| 17 | Finish a war (or open a finished one) | *The Sovereign Times* report appears with a headline and three paragraphs |
+| 18 | Log out → Forgot password? → enter your email | Reset email arrives (check spam); link works once; new password logs in |
+| 19 | Open the reset link a second time | "This reset link is invalid, has already been used, or has expired" |
+| 20 | Settings → Dark, turn music off, set replay to Fast | Applies immediately; after logging in on another device the same settings load |
+| 21 | Log in as a normal player and open `/admin` and `/api/admin/overview` | Blocked (login page / 403) and no Admin link in the top bar |
+| 22 | As admin, suspend a test player | Player cannot log in ("suspended"); the action appears in the audit log |
+| 23 | Leaderboard: switch rankings, This week, search a name, open a profile | Correct lists; profile shows the player's record and recent wars |
+| 24 | On a phone, open the site → Settings → App → Install (or Add to Home Screen) | App opens full screen from its own icon |
 
 ## 3. Security measures
 
@@ -54,3 +69,7 @@ Run in Visual Studio with **Test → Run All Tests**, or `dotnet test` from the 
 | AI prompt injection | Only game facts are sent to the AI; names come from our own data or restricted usernames; replies are cleaned and length-capped |
 | Leaked secrets | Connection string and API key live in User Secrets locally and in Azure App Settings in production, never in Git |
 | Errors leaking details | Friendly error pages in production; API errors return problem details without stack traces |
+| Admin abuse | Admin role only from a configured email list; every admin action checked on the server and written to an audit log |
+| Suspended players | Rejected at login, and signed out within 5 minutes of an active session |
+| Password reset tokens | Random 32-byte tokens, only a SHA-256 hash stored, single use, 30-minute expiry, cooldown between emails |
+| Lost logins on restart | Data protection keys stored in MongoDB, so cookies stay valid across server restarts |
