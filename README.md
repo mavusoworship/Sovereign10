@@ -1,34 +1,41 @@
 # Sovereign 10
 
-**Ten nations. One sovereign.** A single-player geopolitics strategy game inspired by *Risk*. Pick a real country, face nine AI generals who play to win, and conquer the world. Every war can be watched live by anyone with the link.
+**Ten nations. One sovereign.**
 
-INF4001N Entrance Exam 2027 · University of Cape Town
+A full-stack geopolitics strategy game inspired by *Risk*. Pick a real country, face nine AI generals who play to win, and conquer the world. Every war can be watched live by anyone with the link.
 
-| | |
-|---|---|
-| **Live site** | https://sovereign10.onrender.com |
-| **Player test account** | Email: Examiner@gmail.com · Password: Examiner01 |
-| **Admin test account** | Email: Admin@gmail.com . Password: Sovereign10Admin01 |
-| **Database** | MongoDB Atlas (see [Database access](#database-access)) |
+**[Play it live: sovereign10.onrender.com](https://sovereign10.onrender.com)**: sign up with any email to start a war.
 
-> The site runs on Render's free plan and is kept awake by a monitor. If it ever shows a Render loading screen, wait up to a minute for it to start.
+![.NET 9](https://img.shields.io/badge/.NET-9-512bd4) ![ASP.NET Core](https://img.shields.io/badge/ASP.NET%20Core-Blazor-512bd4) ![SignalR](https://img.shields.io/badge/real--time-SignalR-512bd4) ![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47a248) ![Gemini](https://img.shields.io/badge/AI-Google%20Gemini-4285f4) ![Tests](https://img.shields.io/badge/tests-180%20xUnit-2e7d32) ![Docker](https://img.shields.io/badge/deploy-Docker%20%2B%20Render-2496ed)
+
+Designed and built by **[Worship Mavuso](https://github.com/mavusoworship)** as a personal project: game design, domain model, AI strategy, front end, back end, database, testing and deployment.
+
+> The site runs on Render's free plan. If it shows a loading screen, wait up to a minute for it to start.
+
+## Highlights
+
+- **AI generals that play to win.** Nine opponents choose moves from exact battle-probability calculations, each with its own personality (Warlord, Fortress, Schemer), and explain every decision in plain language.
+- **Generative AI commentary.** Google Gemini writes live sports-style battle commentary and an end-of-war newspaper story, with a template fallback so the game never waits for the AI.
+- **Real-time spectating.** SignalR pushes every move to everyone watching a shared link, with a live viewer count.
+- **Clean architecture.** Domain-driven game model with an event log, repository pattern, dependency injection, strategy pattern, optimistic concurrency and MongoDB transactions.
+- **Secure by design.** BCrypt passwords, rate limiting, antiforgery tokens, a role-based admin dashboard, hashed one-time password-reset tokens, and server-side validation of every move.
+- **Tested and continuously deployed.** 180 automated xUnit tests run inside the Docker build; a failing test blocks the release.
 
 ---
 
 ## Contents
+
 1. [How to play](#how-to-play)
-2. [How the brief is met](#how-the-brief-is-met)
-3. [Extra features](#extra-features)
-4. [Technology](#technology)
-5. [Architecture](#architecture)
-6. [Database design](#database-design)
-7. [AI](#ai)
-8. [Security](#security)
-9. [Running the application locally](#running-the-application-locally)
-10. [Tests](#tests)
-11. [Deployment](#deployment)
-12. [Database access](#database-access)
-13. [Design decisions and known limitations](#design-decisions-and-known-limitations)
+2. [Features](#features)
+3. [Technology](#technology)
+4. [Architecture](#architecture)
+5. [Database design](#database-design)
+6. [AI](#ai)
+7. [Security](#security)
+8. [Running it locally](#running-it-locally)
+9. [Tests](#tests)
+10. [Deployment](#deployment)
+11. [Design decisions and known limitations](#design-decisions-and-known-limitations)
 
 ---
 
@@ -45,42 +52,14 @@ INF4001N Entrance Exam 2027 · University of Cape Town
 
 ---
 
-## How the brief is met
+## Features
 
-| Requirement | Where / how |
-|---|---|
-| Single-player against 9 NPCs, 10 countries | `GameFactory` picks the player's country plus 9 random others from 234 seeded countries |
-| Soldiers from population (table in the brief) | `SoldierTable` + `countries` collection seeded from Worldometers 2026 data |
-| Random first player | Turn order is shuffled when the game is created |
-| Several games at once | **My games** lists every war; continue any of them |
-| One attack per turn, or skip | Enforced by the `Game` aggregate (`TurnPhase` state machine) |
-| Transfers between own countries, not during an attack, 1 soldier must remain | `Game.Transfer` validation |
-| Dice rules, pairing, ties, leaving one soldier behind | `GameRules.DiceCount`, `Game.RollAttack`; covered by unit tests, including the brief's 10 vs 2 example |
-| Attack ends on conquest, attacker at 1 soldier, or stop (which ends the turn) | `Game.RollAttack` / `Game.StopAttack` |
-| Conquest bonus `max(2, value / 2)` (India 4, Vatican City 2) | `GameRules.ConquestBonus`; unit tested |
-| Reinforcements: 2 per country from round 2, any split | `GameRules.Reinforcements`, `Game.PlaceReinforcements` |
-| Elimination; eliminated players skipped | `Game.Conquer` / turn advancement; unit tested |
-| Fast-forward that still shows the gameplay | **Fast-forward** button speeds up playback 8× while every move, dice roll and decision is still shown |
-| All countries and soldier counts always visible | Live world map with soldier tokens, plus the Generals list |
-| Battles shown as they happen: attacks, dice, losses, outcomes | Battle panel with tumbling dice, win/loss per pair, losses, conquest or failure |
-| LLM-generated dynamic battle commentary | **AI War Correspondent** (Google Gemini) under the map, see [AI](#ai) |
-| NPCs play to win and explain every decision, visible during fast-forward | `CommanderStrategy` uses exact battle odds; every decision with its reasoning appears in the War room |
-| Shared link is viewable by any visitor; only the logged-in owner can play | Game pages are public; every move is checked on the server for the owner; spectators get a live view |
-| Anyone can sign up and start their own game | Sign up / log in pages |
-| NoSQL database | MongoDB Atlas |
-| Web or mobile application | Blazor web application, also installable as a phone app (PWA) |
-| Deployed to a server | Docker container on Render with continuous deployment |
+Beyond the core game:
 
----
-
-## Extra features
-
-The brief allows one bonus feature. Sovereign 10 includes several, with the AI general profiles and real-time viewing as the main ones:
-
-- **AI generals with personalities** (bonus idea 9): Warlords attack on thin odds, Fortresses defend and only strike when victory is near certain, Schemers hunt weakened rivals. Each general speaks in character in the War room, and generals grow impatient in long wars so games always finish.
-- **Real-time viewing of shared links** (bonus idea 10): SignalR pushes every move to every open screen with a live viewer count.
-- **Graphics, animation, sound and haptics** (bonus idea 4): a hand-drawn world map, animated dice, sound effects, generated background music (an adventure theme on the map, a battle theme during attacks), and phone vibration.
-- **Analytics** (bonus ideas 2 and 3): a **Leaderboard** with four rankings computed by a MongoDB aggregation pipeline, a **player profile** page for every player, personal stats on My games, and platform statistics on the admin dashboard.
+- **AI generals with personalities**: Warlords attack on thin odds, Fortresses defend and only strike when victory is near certain, Schemers hunt weakened rivals. Each general speaks in character in the War room, and generals grow impatient in long wars so games always finish.
+- **Real-time viewing of shared links**: SignalR pushes every move to every open screen with a live viewer count.
+- **Graphics, animation, sound and haptics**: a hand-drawn world map, animated dice, sound effects, generated background music (an adventure theme on the map, a battle theme during attacks), and phone vibration.
+- **Analytics**: a **Leaderboard** with four rankings computed by a MongoDB aggregation pipeline, a **player profile** page for every player, personal stats on My games, and platform statistics on the admin dashboard.
 - **AI war report**: when a war ends, Gemini writes a newspaper story of the whole war from its event history.
 - **Admin dashboard**: role-based access for administrators to view platform statistics, suspend or restore players, delete wars, and read an audit log.
 - **Settings**: light, dark or device theme, music and volume, sound effects, haptics, replay speed and commentary. Saved to the player's account, so they follow them to any device.
@@ -181,7 +160,7 @@ More detail and a manual test checklist are in [`TESTING.md`](TESTING.md).
 
 ---
 
-## Running the application locally
+## Running it locally
 
 ### Prerequisites
 - **Visual Studio 2022** (17.14 or later) with the **ASP.NET and web development** workload, or the **.NET 9 SDK**
@@ -236,7 +215,7 @@ Open the address shown (for example `https://localhost:7011`). On first start th
 
 ## Tests
 
-180 automated xUnit tests cover the rules, combat (including the brief's worked example), turns, elimination, persistence and replay, battle odds, NPC strategy and personalities, full simulated games, commentary, war reports, password resets, settings, admin rules and the leaderboard.
+180 automated xUnit tests cover the rules, combat (including a worked dice example), turns, elimination, persistence and replay, battle odds, NPC strategy and personalities, full simulated games, commentary, war reports, password resets, settings, admin rules and the leaderboard.
 
 - **Visual Studio:** **Test → Run All Tests**
 - **Command line:** `dotnet test Sovereign10.Tests`
@@ -257,30 +236,10 @@ The tests also run automatically in the Docker build, so a failing test stops a 
 
 ---
 
-## Database access
-
-The database is **MongoDB Atlas**, cluster `cluster0.wa6d9x7.mongodb.net`, database **`Sovereign10`**.
-
-**Option 1: Atlas project access.** The three examiners have been invited to the Atlas project with read-only access:
-- ammarcanani@gmail.com
-- mc.tanner@uct.ac.za
-- ridewaan.hanslo@uct.ac.za
-
-Accept the email invitation from MongoDB Atlas, then open **Data Explorer** (Browse Collections) to view the data.
-
-**Option 2: read-only database user.** Connect with MongoDB Compass or `mongosh`:
-- Username: Examiner
-- Password: UtACwsmGzRsDq923
-- Connection string: `mongodb+srv://examiner:UtACwsmGzRsDq923@cluster0.wa6d9x7.mongodb.net/Sovereign10`
-
-This user can read the data but cannot change it.
-
----
-
 ## Design decisions and known limitations
 
-- **Website instead of the MAUI app.** The brief asks for a web *or* mobile application. The solution was created from the .NET MAUI Blazor Hybrid template, but the deployed product is the web application, which can also be installed on phones as a PWA. The MAUI project is left unchanged and is not part of the deployment.
-- **No physical proximity.** As the brief allows, any nation can attack any other.
+- **Website instead of the MAUI app.** The solution was created from the .NET MAUI Blazor Hybrid template, but the deployed product is the web application, which can also be installed on phones as a PWA. The MAUI project is left unchanged and is not part of the deployment.
+- **No physical proximity.** Any nation can attack any other, which keeps wars fast.
 - **Free hosting.** On Render's free plan the server can restart; games are never lost because everything is stored in MongoDB.
 - **Reset emails** are sent from a free Gmail address, so they may land in the spam folder.
 - **No strict Content Security Policy.** It risks breaking Blazor's scripts; the other security headers are in place.
